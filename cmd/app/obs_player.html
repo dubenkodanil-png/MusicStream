@@ -1,0 +1,28 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><style>html,body{margin:0;width:100%;height:100%;background:transparent;color:white;font:16px Arial;overflow:hidden}#mount{width:100%;height:100%}iframe{display:block;width:100%;height:100%;border:0}#note{position:absolute;inset:0;display:grid;place-items:center;text-align:center;background:#111}#note[hidden]{display:none}</style><div id="mount"></div><div id="note">YouTube · OBS: ожидание заказа</div><script>
+const key='__OBS_KEY__',origin='__YT_ORIGIN__',client=crypto.randomUUID(),mount=document.getElementById('mount'),note=document.getElementById('note');
+let frame=null,gen='',seq=-1,busy=false,shown=!document.hidden,active=true,readyTimer,lastOK=0,stopped=false,chain=Promise.resolve();
+const isOBS=!!window.obsstudio;
+function visible(){return isOBS&&!stopped&&shown&&active&&!document.hidden&&innerWidth>=200&&innerHeight>=200}
+function send(type,extra={}){if(frame&&gen)frame.contentWindow?.postMessage({type,generation:gen,...extra},origin)}
+function clear(){clearTimeout(readyTimer);frame?.remove();frame=null;gen='';seq=-1;note.hidden=false;note.textContent='YouTube · OBS: ожидание заказа'}
+function call(Event,extra={}){return fetch('/api/youtube-obs',{method:'POST',headers:{'X-OBS-Key':key,'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({Client:client,Event,...extra})}).then(r=>{if(!r.ok)throw Error('HTTP '+r.status);return r.json()})}
+function report(Event,extra={}){let id=gen;if(!id)return;chain=chain.catch(()=>{}).then(()=>call(Event,{Generation:id,...extra})).then(r=>{if(!r.ok&&gen===id)clear()}).catch(()=>{if(gen===id)clear()})}
+function visChanged(){if(!visible()){send('visibility',{visible:false});clear()}else send('visibility',{visible:true});poll()}
+window.addEventListener('obsSourceVisibleChanged',e=>{shown=e.detail?.visible===true;visChanged()});
+window.addEventListener('obsSourceActiveChanged',e=>{active=e.detail?.active===true;visChanged()});
+document.addEventListener('visibilitychange',visChanged);window.addEventListener('resize',visChanged);
+window.addEventListener('obsExit',()=>{stopped=true;visChanged()});window.addEventListener('pagehide',()=>{stopped=true;clear()});
+function load(d){clear();if(!visible()||!origin||!(/^[A-Za-z0-9_-]{11}$/).test(d.video))return;gen=d.generation;frame=document.createElement('iframe');frame.title='YouTube';frame.allow='autoplay; encrypted-media; fullscreen';frame.allowFullscreen=true;frame.referrerPolicy='strict-origin-when-cross-origin';frame.src=origin+'/?video='+encodeURIComponent(d.video)+'&generation='+encodeURIComponent(gen);mount.append(frame);note.hidden=true;let id=gen;readyTimer=setTimeout(()=>{if(gen===id){report('error');clear()}},30000)}
+window.addEventListener('message',e=>{if(!frame||e.origin!==origin||e.source!==frame.contentWindow||e.data?.generation!==gen)return;let d=e.data;
+ if(d.type==='bridge'){send('visibility',{visible:visible()&&Date.now()-lastOK<4000});return}
+ if(d.type==='ready'){clearTimeout(readyTimer);send('visibility',{visible:visible()&&Date.now()-lastOK<4000});return}
+ if(d.type==='error'){report('error');clear();return}
+ if(d.type==='blocked'){report('blocked');return}
+ if(d.type==='state'||d.type==='progress'){let extra={Position:Math.max(0,Math.floor(Number(d.position)||0)),Duration:Math.max(0,Math.floor(Number(d.duration)||0))};
+ if(d.type==='state'){if(d.state===0){report('ended',extra);clear();return}report(d.state===1?'playing':d.state===2?'pause':'waiting',extra)}else report('progress',extra)}
+});
+async function poll(){if(busy)return;busy=true;try{const d=await call('poll',{Visible:visible()});lastOK=Date.now();if(!visible()||!d.video){if(frame)clear();note.textContent=!isOBS?'Откройте как источник «Браузер» OBS':d.busy?'Уже подключён другой источник OBS':visible()?'YouTube · OBS: ожидание заказа':'Источник скрыт или слишком мал';return}
+ if(d.generation!==gen)load(d);if(frame){send('visibility',{visible:true});if(d.seq!==seq){seq=d.seq;if(d.command)send('control',{action:d.command})}}
+ }catch(e){clear();note.textContent='Нет связи с YandexMusicStream'}finally{busy=false}}
+setInterval(()=>{if(frame&&Date.now()-lastOK>4000)clear();poll()},700);poll();
+</script></html>

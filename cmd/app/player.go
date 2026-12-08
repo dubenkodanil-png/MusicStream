@@ -26,6 +26,8 @@ const playerLease = 45 * time.Second
 // Player state is independent of the desktop client's SMTC and UI Automation.
 // A single live control window owns playback; late events cannot complete another order.
 type PlayerSession struct {
+	OBSClient, OBSGeneration, VideoID, OBSCommand string
+	OBSSeq int
 	ID, Owner, URL string
 	Track          Track
 	Last           time.Time
@@ -37,6 +39,7 @@ var playback PlayerSession
 var playerResolve = resolveAudio
 
 func playerExpiredLocked(now time.Time) {
+	if playback.OBSClient!="" && (!obsReadyLocked(now) || obsClient!=playback.OBSClient) { resetPlayerLocked(statusWaiting,false);mediaStatus="OBS: видеоплеер недоступен, заказ возвращён в очередь";return }
 	if playback.ID != "" && now.Sub(playback.Last) > playerLease {
 		for i := range queue {
 			if queue[i].ID == playback.ID {
@@ -135,6 +138,7 @@ func playerHandler(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		wave := o.ID == ""
+		if !wave && youtubeID(o.Query)!="" && cfg.YouTubeOBS && !obsReadyLocked(time.Now()) { for i:=range queue {if queue[i].ID==o.ID {queue[i].Status=statusWaiting;break}};mu.Unlock();ok(map[string]any{"empty":true,"obsWaiting":true});return }
         ytID:=youtubeID(o.Query)
         if !wave && ytID=="" && cfg.YandexToken=="" { for i:=range queue { if queue[i].ID==o.ID {queue[i].Status="Ошибка: нужна авторизация Яндекс Музыки";break} }; save();mu.Unlock();ok(map[string]any{"empty":true});return }
 		if wave {
@@ -148,6 +152,7 @@ func playerHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		tok := cfg.YandexToken
 		playback = PlayerSession{ID: o.ID, Owner: a.Owner, Last: time.Now(), Wave: wave}
+		if ytID!="" && cfg.YouTubeOBS {playback.OBSClient=obsClient;playback.OBSGeneration=randomID();playback.VideoID=ytID}
 		mediaStatus = "Получение аудио"
 		save()
 		mu.Unlock()
@@ -192,7 +197,7 @@ func playerHandler(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		save()
-		ok(map[string]any{"id": o.ID, "url": src, "track": t, "wave": wave, "youtubeID":ytID})
+		ok(map[string]any{"id": o.ID, "url": src, "track": t, "wave": wave, "youtubeID":ytID,"obs":playback.OBSClient!=""})
 		return
 	case "event":
 		defer mu.Unlock()
@@ -201,6 +206,7 @@ func playerHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		playback.Last = time.Now()
+		if playback.OBSClient!="" && a.Event!="stop" && a.Event!="skip" {ok(nil);return}
 		switch a.Event {
 		case "playing":
 			if updating {fail("Идёт обновление");return}
