@@ -18,7 +18,7 @@ import (
 	"unicode"
 )
 
-const playerSource = "YandexMusicStream-player"
+const playerSource = "MusicStream-player"
 const statusPlaying = "В плеере"
 const statusResolving = "Получение аудио"
 const playerLease = 45 * time.Second
@@ -291,7 +291,7 @@ func musicGet(ctx context.Context, u, token string, out any, asXML bool) error {
 	if req.URL.Host == "api.music.yandex.net" && token != "" {
 		req.Header.Set("Authorization", "OAuth "+token)
 	}
-	req.Header.Set("User-Agent", "YandexMusicStream/"+version)
+	req.Header.Set("User-Agent", "MusicStream/"+version)
 	resp, e := musicHTTP.Do(req)
 	if e != nil {
 		return errors.New("Не удалось связаться с Яндекс Музыкой")

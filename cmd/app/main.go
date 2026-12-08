@@ -23,10 +23,11 @@ import (
 	"time"
 )
 
-var version = "2.3.8"
+var version = "3.0.0"
 var embeddedTwitchClientID string
 
 const repo = "https://api.github.com/repos/dubenkodanil-png/YandexMusicStream/releases/latest"
+const renamedRepo = "https://api.github.com/repos/dubenkodanil-png/MusicStream/releases/latest"
 
 //go:embed media.ps1
 var mediaScript string
@@ -164,7 +165,7 @@ func main() {
 	if e != nil {
 		panic(e)
 	}
-	dir = filepath.Join(base, "YandexMusicStream")
+	dir = musicDataDir(base)
 	os.MkdirAll(dir, 0700)
 	load()
 	startupCheckPending = cfg.AutoCheck
@@ -483,7 +484,7 @@ func overlayData(w http.ResponseWriter, r *http.Request) {
 		t = Track{}
 	}
 	if r.URL.Query().Get("test") == "1" {
-		t = Track{Title: "Проверка виджета", Artist: "YandexMusicStream · тест OBS", Requester: "viewer_test", Playing: true}
+		t = Track{Title: "Проверка виджета", Artist: "MusicStream · тест OBS", Requester: "viewer_test", Playing: true}
 	}
 	reply(w, map[string]any{"track": t, "accent": cfg.Accent, "style": overlaySettingsLocked()})
 }
@@ -620,7 +621,7 @@ func httpJSON(ctx context.Context, method, u string, body io.Reader, headers map
 	for k, v := range headers {
 		r.Header.Set(k, v)
 	}
-	r.Header.Set("User-Agent", "YandexMusicStream/"+version)
+	r.Header.Set("User-Agent", "MusicStream/"+version)
 	resp, e := client.Do(r)
 	if e != nil {
 		return e
@@ -693,17 +694,18 @@ func startUpdateLocked(rel Release) {
 	updateStatus = "Загрузка обновления " + rel.Tag
 	go runUpdate(rel)
 }
-func validUpdateAsset(rel Release) bool {
-	for _, a := range rel.Assets {
-		if a.Name != "YandexMusicStream-Setup.exe" {
-			continue
-		}
-		u, e := url.Parse(a.URL)
-		if e == nil && u.Scheme == "https" && u.Host == "github.com" && u.User == nil && u.RawQuery == "" && u.Fragment == "" && u.Path == "/dubenkodanil-png/YandexMusicStream/releases/download/"+rel.Tag+"/"+a.Name && regexp.MustCompile(`^sha256:[a-f0-9]{64}$`).MatchString(a.Digest) {
-			return true
-		}
-	}
-	return false
+func validUpdateAsset(rel Release) bool { return updateAssetIndex(rel)>=0 }
+// Prefer MusicStream, but accept the old asset name and either repository path.
+func updateAssetIndex(rel Release) int {
+ for _,name:=range []string{"MusicStream-Setup.exe","YandexMusicStream-Setup.exe"} {
+  for i,a:=range rel.Assets {
+   if a.Name!=name {continue}
+   u,e:=url.Parse(a.URL)
+   if e!=nil||u.Scheme!="https"||u.Host!="github.com"||u.User!=nil||u.RawQuery!=""||u.Fragment!=""||!regexp.MustCompile(`^sha256:[a-f0-9]{64}$`).MatchString(a.Digest){continue}
+   for _,r:=range []string{"MusicStream","YandexMusicStream"}{if u.Path=="/dubenkodanil-png/"+r+"/releases/download/"+rel.Tag+"/"+name{return i}}
+  }
+ }
+ return -1
 }
 func checkUpdate() {
 	mu.Lock()
@@ -716,6 +718,7 @@ func checkUpdate() {
 	mu.Unlock()
 	var rel Release
 	e := httpJSON(context.Background(), "GET", repo, nil, map[string]string{"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}, &rel)
+	if e != nil {rel=Release{};e=httpJSON(context.Background(),"GET",renamedRepo,nil,map[string]string{"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"},&rel)}
 	mu.Lock()
 	defer mu.Unlock()
 	checking = false
@@ -755,10 +758,8 @@ func installUpdate(rel Release) {
 		fail(fmt.Errorf("Недопустимый релиз"))
 		return
 	}
-	for _, a := range rel.Assets {
-		if a.Name != "YandexMusicStream-Setup.exe" {
-			continue
-		}
+	for i, a := range rel.Assets {
+		if i != updateAssetIndex(rel) {continue}
 		// Separate client gives large downloads adequate time. Restrict redirects to GitHub's HTTPS asset hosts.
 		downloader := &http.Client{Timeout: 5 * time.Minute, CheckRedirect: func(r *http.Request, via []*http.Request) error {
 			host := r.URL.Hostname()

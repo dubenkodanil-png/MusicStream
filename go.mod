@@ -1,3 +1,3 @@
-module ymstream
+module musicstream
 
 go 1.23

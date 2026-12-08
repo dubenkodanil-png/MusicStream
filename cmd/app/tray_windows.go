@@ -16,7 +16,7 @@ import (
 
 const trayMessage = 0x8001
 const trayShowMessage = 0x8002
-const trayClass = "YandexMusicStream.Tray.2"
+const trayClass = "MusicStream.Tray.3"
 
 var trayReady atomic.Bool
 var u32 = syscall.NewLazyDLL("user32.dll")
@@ -66,6 +66,7 @@ type trayNotifyData struct {
 func trayAvailable() bool { return trayReady.Load() }
 func showExistingTray() bool {
 	h, _, _ := u32.NewProc("FindWindowW").Call(uintptr(unsafe.Pointer(wstr(trayClass))), 0)
+	if h == 0 {h,_,_=u32.NewProc("FindWindowW").Call(uintptr(unsafe.Pointer(wstr("YandexMusicStream.Tray.2"))),0)}
 	if h == 0 {
 		return false
 	}
@@ -80,7 +81,7 @@ var scanPanelCallback = syscall.NewCallback(func(h, l uintptr) uintptr {
 	var cls [128]uint16
 	u32.NewProc("GetWindowTextW").Call(h, uintptr(unsafe.Pointer(&title[0])), uintptr(len(title)))
 	t := syscall.UTF16ToString(title[:])
-	if t != "YandexMusicStream" && t != "YandexMusicStream - Microsoft Edge" && t != "YandexMusicStream — Microsoft Edge" {
+	if t != "MusicStream" && t != "MusicStream - Microsoft Edge" && t != "MusicStream — Microsoft Edge" && t != "YandexMusicStream" && t != "YandexMusicStream - Microsoft Edge" && t != "YandexMusicStream — Microsoft Edge" {
 		return 1
 	}
 	u32.NewProc("GetClassNameW").Call(h, uintptr(unsafe.Pointer(&cls[0])), uintptr(len(cls)))
@@ -147,7 +148,7 @@ func trayMenu(h uintptr) {
 	}
 	defer u32.NewProc("DestroyMenu").Call(m)
 	appendMenu := u32.NewProc("AppendMenuW")
-	appendMenu.Call(m, 0, 1, uintptr(unsafe.Pointer(wstr("Открыть YandexMusicStream"))))
+	appendMenu.Call(m, 0, 1, uintptr(unsafe.Pointer(wstr("Открыть MusicStream"))))
 	appendMenu.Call(m, 0, 2, uintptr(unsafe.Pointer(wstr("Свернуть в трей"))))
 	appendMenu.Call(m, 0x800, 0, 0)
 	appendMenu.Call(m, 0, 3, uintptr(unsafe.Pointer(wstr("Выход"))))
@@ -220,12 +221,12 @@ func startTray() {
 	}
 	taskbarCreated, _, _ = u32.NewProc("RegisterWindowMessageW").Call(uintptr(unsafe.Pointer(wstr("TaskbarCreated"))))
 	exe, _ := os.Executable()
-	icon, _, _ := u32.NewProc("LoadImageW").Call(0, uintptr(unsafe.Pointer(wstr(filepath.Join(filepath.Dir(exe), "YandexMusicStream.ico")))), 1, 0, 0, 0x50)
+	icon, _, _ := u32.NewProc("LoadImageW").Call(0, uintptr(unsafe.Pointer(wstr(filepath.Join(filepath.Dir(exe), "MusicStream.ico")))), 1, 0, 0, 0x50)
 	if icon == 0 {
 		icon, _, _ = u32.NewProc("LoadIconW").Call(0, 32512)
 	}
 	trayIcon = trayNotifyData{Size: uint32(unsafe.Sizeof(trayNotifyData{})), Hwnd: h, ID: 1, Flags: 7, Callback: trayMessage, Icon: icon}
-	tip, _ := syscall.UTF16FromString("YandexMusicStream")
+	tip, _ := syscall.UTF16FromString("MusicStream")
 	copy(trayIcon.Tip[:], tip)
 	r, _, _ := notifyIcon.Call(0, uintptr(unsafe.Pointer(&trayIcon)))
 	trayReady.Store(r != 0)

@@ -105,7 +105,7 @@ func yandexForm(ctx context.Context, path string, v url.Values, out any) (string
 		return "", e
 	}
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	r.Header.Set("User-Agent", "YandexMusicStream/"+version)
+	r.Header.Set("User-Agent", "MusicStream/"+version)
 	resp, e := yandexAuthHTTP.Do(r)
 	if e != nil {
 		return "", errors.New("Не удалось связаться с Яндекс OAuth")
@@ -166,7 +166,7 @@ func startYandexDeviceLocked() {
 			Interval int    `json:"interval"`
 			Expires  int    `json:"expires_in"`
 		}
-		status, e := yandexForm(ctx, "device/code", url.Values{"client_id": {id}, "device_id": {randomID()}, "device_name": {"YandexMusicStream"}}, &d)
+		status, e := yandexForm(ctx, "device/code", url.Values{"client_id": {id}, "device_id": {randomID()}, "device_name": {"MusicStream"}}, &d)
 		if e != nil || status != "" || d.Device == "" || d.Code == "" || d.Expires <= 0 {
 			set("Код устройства недоступен. Используйте «Вход через браузер».")
 			return

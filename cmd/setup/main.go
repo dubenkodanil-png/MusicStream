@@ -20,12 +20,12 @@ var payload []byte
 
 //go:embed app.ico
 var icon []byte
-var version = "2.1.2"
+var version = "3.0.0"
 var user32 = syscall.NewLazyDLL("user32.dll").NewProc("MessageBoxW")
 
 func msg(text string, flags uintptr) uintptr {
 	a, _ := syscall.UTF16PtrFromString(text)
-	b, _ := syscall.UTF16PtrFromString("YandexMusicStream Setup")
+	b, _ := syscall.UTF16PtrFromString("MusicStream Setup")
 	r, _, _ := user32.Call(0, uintptr(unsafe.Pointer(a)), uintptr(unsafe.Pointer(b)), flags)
 	return r
 }
@@ -53,8 +53,9 @@ func install() error {
 	if base == "" {
 		return fmt.Errorf("LOCALAPPDATA не найден")
 	}
-	dir := filepath.Join(base, "Programs", "YandexMusicStream")
-	app := filepath.Join(dir, "YandexMusicStream.exe")
+	dir := filepath.Join(base, "Programs", "MusicStream")
+	legacyDir := filepath.Join(base,"Programs","YandexMusicStream")
+	app := filepath.Join(dir, "MusicStream.exe")
 	setup := filepath.Join(dir, "Uninstall.exe")
 	self, e := os.Executable()
 	if e != nil {
@@ -63,11 +64,11 @@ func install() error {
 	uninstall := strings.EqualFold(filepath.Base(self), "Uninstall.exe") || len(os.Args) > 1 && os.Args[1] == "--uninstall"
 	update := len(os.Args) > 2 && os.Args[1] == "--update"
 	if uninstall {
-		if msg("Удалить YandexMusicStream? Настройки и очередь сохранятся.", 0x24) != 6 {
+		if msg("Удалить MusicStream? Настройки и очередь сохранятся.", 0x24) != 6 {
 			return nil
 		}
-		_ = run("taskkill.exe", "/IM", "YandexMusicStream.exe", "/F")
-		_ = run("reg.exe", "delete", `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\YandexMusicStream`, "/f")
+		_ = run("taskkill.exe", "/IM", "MusicStream.exe", "/F")
+		_ = run("reg.exe", "delete", `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\MusicStream`, "/f")
 		_ = shortcuts(dir, true)
 		_ = os.Remove(app)
 		cmd := exec.Command("cmd.exe", "/C", `ping 127.0.0.1 -n 3 > nul & rmdir /s /q "`+dir+`"`)
@@ -75,7 +76,7 @@ func install() error {
 		_ = cmd.Start()
 		return nil
 	}
-	if !update && msg("Установить YandexMusicStream "+version+" для текущего пользователя?\n\nПапка: "+dir, 0x24) != 6 {
+	if !update && msg("Установить MusicStream "+version+" для текущего пользователя?\n\nПапка: "+dir, 0x24) != 6 {
 		return nil
 	}
 	if update {
@@ -87,6 +88,7 @@ func install() error {
 			}
 		}
 	} else {
+		_ = run("taskkill.exe", "/IM", "MusicStream.exe", "/F")
 		_ = run("taskkill.exe", "/IM", "YandexMusicStream.exe", "/F")
 	}
 	if e = os.MkdirAll(dir, 0700); e != nil {
@@ -113,25 +115,29 @@ func install() error {
 	if e = os.WriteFile(setup, b, 0700); e != nil {
 		return e
 	}
-	if e = os.WriteFile(filepath.Join(dir, "YandexMusicStream.ico"), icon, 0600); e != nil {
+	if e = os.WriteFile(filepath.Join(dir, "MusicStream.ico"), icon, 0600); e != nil {
 		return e
 	}
 	if e = shortcuts(dir, false); e != nil {
 		return e
 	}
-	key := `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\YandexMusicStream`
-	for k, v := range map[string]string{"DisplayName": "YandexMusicStream", "DisplayVersion": version, "Publisher": "YandexMusicStream", "InstallLocation": dir, "DisplayIcon": filepath.Join(dir, "YandexMusicStream.ico"), "UninstallString": `"` + setup + `" --uninstall`} {
+	key := `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\MusicStream`
+	for k, v := range map[string]string{"DisplayName": "MusicStream", "DisplayVersion": version, "Publisher": "MusicStream", "InstallLocation": dir, "DisplayIcon": filepath.Join(dir, "MusicStream.ico"), "UninstallString": `"` + setup + `" --uninstall`} {
 		if e = run("reg.exe", "add", key, "/v", k, "/t", "REG_SZ", "/d", v, "/f"); e != nil {
 			return e
 		}
 	}
+	// Only retire known legacy installation files after the new executable, shortcuts and registry are ready.
+	_ = run("reg.exe","delete",`HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\YandexMusicStream`,"/f")
+	for _,name:=range []string{"YandexMusicStream.exe","YandexMusicStream.ico","Uninstall.exe"}{_ = os.Remove(filepath.Join(legacyDir,name))}
+	_ = os.Remove(legacyDir)
 	if !update {
 		msg("Установка завершена. Приложение будет запущено.", 0x40)
 	}
 	return launch(app)
 }
 func shortcuts(dir string, remove bool) error {
-	script := `$ErrorActionPreference='Stop'; $w=New-Object -ComObject WScript.Shell; $desktop=[Environment]::GetFolderPath('Desktop'); $programs=[Environment]::GetFolderPath('Programs'); $d=$env:YMS_INSTALL; foreach($p in @($desktop,$programs)){ $link=Join-Path $p 'YandexMusicStream.lnk'; if($env:YMS_REMOVE -eq '1'){Remove-Item -LiteralPath $link -ErrorAction SilentlyContinue}else{$s=$w.CreateShortcut($link);$s.TargetPath=Join-Path $d 'YandexMusicStream.exe';$s.WorkingDirectory=$d;$s.IconLocation=(Join-Path $d 'YandexMusicStream.ico') + ",0";$s.Description='YandexMusicStream - Music and Twitch';$s.Save()}}`
+	script := `$ErrorActionPreference='Stop'; $w=New-Object -ComObject WScript.Shell; $desktop=[Environment]::GetFolderPath('Desktop'); $programs=[Environment]::GetFolderPath('Programs'); $d=$env:YMS_INSTALL; foreach($p in @($desktop,$programs)){ $link=Join-Path $p 'MusicStream.lnk'; if($env:YMS_REMOVE -eq '1'){Remove-Item -LiteralPath $link -ErrorAction SilentlyContinue}else{$s=$w.CreateShortcut($link);$s.TargetPath=Join-Path $d 'MusicStream.exe';$s.WorkingDirectory=$d;$s.IconLocation=(Join-Path $d 'MusicStream.ico') + ",0";$s.Description='MusicStream - Twitch, Yandex Music and YouTube';$s.Save();Remove-Item -LiteralPath (Join-Path $p 'YandexMusicStream.lnk') -ErrorAction SilentlyContinue}}`
 	c := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script)
 	c.Env = append(os.Environ(), "YMS_INSTALL="+dir, "YMS_REMOVE="+map[bool]string{true: "1", false: "0"}[remove])
 	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}

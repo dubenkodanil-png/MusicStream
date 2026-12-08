@@ -196,7 +196,7 @@ func eventSocket(ctx context.Context, gen int, c Config, uid, login string, set 
 	r.Header.Set("Upgrade", "websocket")
 	r.Header.Set("Sec-WebSocket-Version", "13")
 	r.Header.Set("Sec-WebSocket-Key", k)
-	r.Header.Set("User-Agent", "YandexMusicStream/"+version)
+	r.Header.Set("User-Agent", "MusicStream/"+version)
 	hc := &http.Client{Transport: &http.Transport{ForceAttemptHTTP2: false, TLSHandshakeTimeout: 10 * time.Second, ResponseHeaderTimeout: 15 * time.Second}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, e := hc.Do(r)
 	if e != nil {
