@@ -19,6 +19,7 @@ func obsReadyLocked(now time.Time)bool{return obsClient!=""&&now.Sub(obsLast)<ob
 func obsPlayerPage(w http.ResponseWriter,r *http.Request){
  if r.Method!="GET"{http.Error(w,"GET required",405);return}
  // The page receives a scoped key, never the main UI's API key or account tokens.
+ if r.URL.Query().Get("preview")=="1" { w.Header().Set("X-Frame-Options","SAMEORIGIN");html(w,strings.NewReplacer("__OBS_KEY__","","__YT_ORIGIN__","").Replace(obsPlayerHTML));return }
  html(w,strings.NewReplacer("__OBS_KEY__",obsPlayerKey,"__YT_ORIGIN__",youtubeOrigin).Replace(obsPlayerHTML))
 }
 func toggleOBSLocked()error{
@@ -41,7 +42,7 @@ func obsPlayerAPI(w http.ResponseWriter,r *http.Request){
   if obsReadyLocked(now)&&obsClient!=a.Client{reply(w,map[string]any{"ok":true,"busy":true});return}
   obsClient=a.Client;obsLast=now
   if playback.OBSClient!=a.Client||playback.Track.Service!="YouTube"||playback.VideoID==""{reply(w,map[string]any{"ok":true});return}
-  reply(w,map[string]any{"ok":true,"video":playback.VideoID,"generation":playback.OBSGeneration,"seq":playback.OBSSeq,"command":playback.OBSCommand,"volume":cfg.AudioVolume,"muted":cfg.AudioMuted,"title":track.Title,"requester":track.Requester,"artist":track.Artist});return
+  reply(w,map[string]any{"ok":true,"video":playback.VideoID,"generation":playback.OBSGeneration,"seq":playback.OBSSeq,"command":playback.OBSCommand,"volume":cfg.AudioVolume,"muted":cfg.AudioMuted,"title":track.Title,"requester":track.Requester,"artist":track.Artist,"style":youtubeWidgetLocked()});return
  }
  if !obsReadyLocked(now)||obsClient!=a.Client||playback.OBSClient!=a.Client||a.Generation==""||playback.OBSGeneration!=a.Generation||playback.Track.Service!="YouTube"||updating{reply(w,map[string]any{"ok":false});return}
  switch a.Event{

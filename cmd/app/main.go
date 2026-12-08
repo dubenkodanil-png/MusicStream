@@ -23,7 +23,7 @@ import (
 	"time"
 )
 
-var version = "2.3.4"
+var version = "2.3.5"
 var embeddedTwitchClientID string
 
 const repo = "https://api.github.com/repos/dubenkodanil-png/YandexMusicStream/releases/latest"
@@ -62,6 +62,7 @@ var lastCheck time.Time
 var port = "17843"
 
 type Config struct {
+	YouTubeWidget *YouTubeWidgetSettings `json:",omitempty"`
 	YouTubeOBS bool
 	Overlay                                                                            *OverlaySettings `json:",omitempty"`
 	AudioVolume                                                                        float64
@@ -291,6 +292,7 @@ func state(w http.ResponseWriter, r *http.Request) {
 	c := cfg
 	v := overlaySettingsLocked()
 	c.Overlay = &v
+	ystyle:=youtubeWidgetLocked();c.YouTubeWidget=&ystyle
 	c.Token = ""
 	c.RefreshToken = ""
 	c.ClientID = ""
@@ -328,6 +330,7 @@ func action(w http.ResponseWriter, r *http.Request) {
 		Action, ID, Query string
 		Config            Config
 		Overlay           *OverlaySettings
+		YouTubeWidget *YouTubeWidgetSettings
 		Volume            *float64
 		Muted             *bool
 		Width, Height     int
@@ -343,6 +346,7 @@ func action(w http.ResponseWriter, r *http.Request) {
 	case "save":
 		c := a.Config
 		c.Overlay, c.Accent, c.HidePaused = cfg.Overlay, cfg.Accent, cfg.HidePaused
+		c.YouTubeWidget=cfg.YouTubeWidget
 		c.ClientID = cfg.ClientID
 		c.Reward = strings.TrimSpace(c.Reward)
 		c.RewardID = strings.TrimSpace(c.RewardID)
@@ -374,6 +378,8 @@ func action(w http.ResponseWriter, r *http.Request) {
 		}
 	case "window":
 		if !miniWindowActive() { e = saveWindowSize(a.Width, a.Height) }
+	case "youtubeWidgetSave":
+		if a.YouTubeWidget==nil { e=fmt.Errorf("Нет настроек виджета YouTube") } else {e=saveYouTubeWidgetLocked(*a.YouTubeWidget)}
 	case "overlaySave":
 		if a.Overlay == nil {
 			e = fmt.Errorf("Нет настроек виджета")
