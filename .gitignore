@@ -1,0 +1,10 @@
+*.exe
+*.exe.sha256
+*.zip
+*.tmp
+__pycache__/
+.venv/
+/dist/
+/source/
+.env
+*.log

@@ -1,0 +1,165 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+)
+
+func hasScope(scopes []string, target string) bool {
+	for _, s := range scopes {
+		if s == target {
+			return true
+		}
+	}
+	return false
+}
+
+type RewardSettings struct {
+	ID         string `json:"id,omitempty"`
+	Title      string `json:"title"`
+	Prompt     string `json:"prompt"`
+	Cost       int    `json:"cost"`
+	Background string `json:"background_color"`
+	Enabled    bool   `json:"is_enabled"`
+	Paused     bool   `json:"is_paused"`
+	Cooldown   int    `json:"cooldown"`
+	PerUser    int    `json:"per_user"`
+	PerStream  int    `json:"per_stream"`
+}
+type helixReward struct {
+	RewardSettings
+	CooldownSetting struct {
+		Enabled bool `json:"is_enabled"`
+		Seconds int  `json:"global_cooldown_seconds"`
+	} `json:"global_cooldown_setting"`
+	UserSetting struct {
+		Enabled bool `json:"is_enabled"`
+		Max     int  `json:"max_per_user_per_stream"`
+	} `json:"max_per_user_per_stream_setting"`
+	StreamSetting struct {
+		Enabled bool `json:"is_enabled"`
+		Max     int  `json:"max_per_stream"`
+	} `json:"max_per_stream_setting"`
+}
+
+func (r helixReward) settings() RewardSettings {
+	v := r.RewardSettings
+	if r.CooldownSetting.Enabled {
+		v.Cooldown = r.CooldownSetting.Seconds
+	}
+	if r.UserSetting.Enabled {
+		v.PerUser = r.UserSetting.Max
+	}
+	if r.StreamSetting.Enabled {
+		v.PerStream = r.StreamSetting.Max
+	}
+	return v
+}
+func rewardBody(v RewardSettings, update bool) (map[string]any, error) {
+	v.Title = strings.TrimSpace(v.Title)
+	if len([]rune(v.Title)) < 1 || len([]rune(v.Title)) > 45 || len([]rune(v.Prompt)) > 200 || v.Cost < 1 || v.Cost > 1000000000 || v.Cooldown < 0 || v.Cooldown > 604800 || v.PerUser < 0 || v.PerStream < 0 {
+		return nil, fmt.Errorf("Проверьте название, описание, цену и ограничения награды")
+	}
+	if v.Background != "" && !regexp.MustCompile(`^#[0-9A-Fa-f]{6}$`).MatchString(v.Background) {
+		return nil, fmt.Errorf("Неверный цвет")
+	}
+	b := map[string]any{"title": v.Title, "prompt": v.Prompt, "cost": v.Cost, "is_enabled": v.Enabled, "is_user_input_required": true, "should_redemptions_skip_request_queue": false, "is_global_cooldown_enabled": v.Cooldown > 0, "is_max_per_user_per_stream_enabled": v.PerUser > 0, "is_max_per_stream_enabled": v.PerStream > 0}
+	if v.Background != "" {
+		b["background_color"] = v.Background
+	}
+	if v.Cooldown > 0 {
+		b["global_cooldown_seconds"] = v.Cooldown
+	}
+	if v.PerUser > 0 {
+		b["max_per_user_per_stream"] = v.PerUser
+	}
+	if v.PerStream > 0 {
+		b["max_per_stream"] = v.PerStream
+	}
+	if update {
+		b["is_paused"] = v.Paused
+	}
+	return b, nil
+}
+func rewardsHandler(w http.ResponseWriter, r *http.Request) {
+	fail := func(e error) { reply(w, map[string]any{"ok": false, "error": e.Error()}) }
+	mu.Lock()
+	c, uid, gen := cfg, twitchUID, twitchGeneration
+	mu.Unlock()
+	if uid == "" || c.Token == "" {
+		fail(fmt.Errorf("Сначала войдите в Twitch с правом управления наградами"))
+		return
+	}
+	var req struct {
+		Action string
+		Reward RewardSettings
+	}
+	if r.Method == "GET" {
+		req.Action = "list"
+	} else if r.Method != "POST" || json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&req) != nil {
+		http.Error(w, "Bad request", 400)
+		return
+	}
+	q := url.Values{"broadcaster_id": {uid}}
+	method := "GET"
+	var body string
+	switch req.Action {
+	case "list":
+		q.Set("only_manageable_rewards", "true")
+	case "create", "update":
+		method = "POST"
+		if req.Action == "update" {
+			if req.Reward.ID == "" {
+				fail(fmt.Errorf("Выберите награду"))
+				return
+			}
+			method = "PATCH"
+			q.Set("id", req.Reward.ID)
+		}
+		b, e := rewardBody(req.Reward, method == "PATCH")
+		if e != nil {
+			fail(e)
+			return
+		}
+		raw, _ := json.Marshal(b)
+		body = string(raw)
+	default:
+		fail(fmt.Errorf("Неизвестная команда"))
+		return
+	}
+	var out struct {
+		Data []helixReward `json:"data"`
+	}
+	e := httpJSON(context.Background(), method, "https://api.twitch.tv/helix/channel_points/custom_rewards?"+q.Encode(), strings.NewReader(body), map[string]string{"Authorization": "Bearer " + c.Token, "Client-Id": c.ClientID, "Content-Type": "application/json"}, &out)
+	if e != nil {
+		fail(fmt.Errorf("Twitch: %w. Проверьте права, уникальность названия и наличие баллов на канале", e))
+		return
+	}
+	result := []RewardSettings{}
+	for _, v := range out.Data {
+		result = append(result, v.settings())
+	}
+	if req.Action != "list" {
+		if len(result) != 1 {
+			fail(fmt.Errorf("Twitch не вернул созданную награду"))
+			return
+		}
+		mu.Lock()
+		if gen != twitchGeneration {
+			mu.Unlock()
+			fail(fmt.Errorf("Аккаунт изменился, обновите список наград"))
+			return
+		}
+		cfg.RewardID = result[0].ID
+		cfg.Reward = result[0].Title
+		save()
+		startTwitchLocked()
+		mu.Unlock()
+	}
+	reply(w, map[string]any{"ok": true, "rewards": result})
+}
