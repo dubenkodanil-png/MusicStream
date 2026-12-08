@@ -24,7 +24,7 @@ function clear(){clearTimeout(readyTimer);frame?.remove();frame=null;gen='';seq=
 function call(Event,extra={}){return fetch('/api/youtube-obs',{method:'POST',headers:{'X-OBS-Key':key,'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({Client:client,Event,...extra})}).then(r=>{if(!r.ok)throw Error('HTTP '+r.status);return r.json()})}
 function report(Event,extra={}){let id=gen;if(!id)return;chain=chain.catch(()=>{}).then(()=>call(Event,{Generation:id,...extra})).then(r=>{if(!r.ok&&gen===id)clear()}).catch(()=>{if(gen===id)clear()})}
 function retire(Event,extra={}){retired=gen;report(Event,extra);clear()}
-function visChanged(){if(!visible()){send('visibility',{visible:false});clear()}else presentation();poll()}
+function visChanged(){if(preview)return;if(!visible()){send('visibility',{visible:false});clear()}else presentation();poll()}
 window.addEventListener('obsSourceVisibleChanged',e=>{shown=e.detail?.visible===true;visChanged()});
 window.addEventListener('obsSourceActiveChanged',e=>{active=e.detail?.active===true;visChanged()});
 document.addEventListener('visibilitychange',visChanged);window.addEventListener('resize',visChanged);
@@ -38,7 +38,7 @@ window.addEventListener('message',e=>{if(!frame||e.origin!==origin||e.source!==f
  if(d.type==='state'||d.type==='progress'){let extra={Position:Math.max(0,Math.floor(Number(d.position)||0)),Duration:Math.max(0,Math.floor(Number(d.duration)||0))};
  if(d.type==='state'){if(d.state===0){retire('ended',extra);return}playing=d.state===1;paused=d.state===2;presentation();report(playing?'playing':paused?'pause':'waiting',extra)}else report('progress',extra)}
 });
-async function poll(){if(busy)return;busy=true;try{const d=await call('poll',{Visible:visible()});lastOK=Date.now();if(!visible()||!d.video){if(frame)clear();return}
+async function poll(){if(preview||busy)return;busy=true;try{const d=await call('poll',{Visible:visible()});lastOK=Date.now();if(!visible()||!d.video){if(frame)clear();return}
  if(d.generation===retired)return;
  if(d.style)renderStyle(d.style);if(d.generation!==gen)load(d);if(frame){metadata(d);if(ready&&d.seq!==seq){seq=d.seq;if(d.command==='play'){paused=false;presentation();send('control',{action:'play'})}else if(d.command==='pause')send('control',{action:'pause'})}presentation()}
  }catch(e){clear()}finally{busy=false}}
