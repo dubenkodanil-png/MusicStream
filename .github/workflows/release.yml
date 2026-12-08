@@ -31,6 +31,12 @@ jobs:
             gofmt -w source/cmd/app
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
+          if ((Get-Content source/VERSION -Raw).Trim() -eq '2.2.0') {
+            python patches/v2.2.1.py source
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            gofmt -w source/cmd/app
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
           $version = (Get-Content source/VERSION -Raw).Trim()
           if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid VERSION' }
           "version=$version" >> $env:GITHUB_OUTPUT
