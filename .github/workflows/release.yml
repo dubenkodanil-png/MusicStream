@@ -2,7 +2,7 @@ name: Build and publish Windows update
 on:
   push:
     branches: [main]
-    paths: ['YandexMusicStream-Source.zip']
+    paths: ['YandexMusicStream-Source.zip', 'patches/**', '.github/workflows/release.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -24,6 +24,13 @@ jobs:
         shell: pwsh
         run: |
           Expand-Archive -LiteralPath YandexMusicStream-Source.zip -DestinationPath source
+          $baseVersion = (Get-Content source/VERSION -Raw).Trim()
+          if ($baseVersion -eq '2.1.2') {
+            python patches/v2.2.0.py source
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            gofmt -w source/cmd/app
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
           $version = (Get-Content source/VERSION -Raw).Trim()
           if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid VERSION' }
           "version=$version" >> $env:GITHUB_OUTPUT
@@ -32,6 +39,7 @@ jobs:
         working-directory: source
         env:
           APP_VERSION: ${{ steps.source.outputs.version }}
+          TWITCH_CLIENT_ID: ${{ vars.TWITCH_CLIENT_ID }}
         run: |
           ./build.ps1 -Version $env:APP_VERSION
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
