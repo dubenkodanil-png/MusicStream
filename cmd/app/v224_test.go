@@ -21,7 +21,7 @@ func TestCompactLayout224(t *testing.T) {
 			t.Fatal("section must start collapsed", id)
 		}
 	}
-	if !strings.Contains(ui, "if(!authorized){$('yandexMenu').open=true;") {
+	if !strings.Contains(ui, "if(!hasWaiting&&!authorized){$('yandexMenu').open=true;") {
 		t.Fatal("manual playback must open sign-in when required")
 	}
 }
