@@ -23,7 +23,7 @@ import (
 	"time"
 )
 
-var version = "2.3.3"
+var version = "2.3.4"
 var embeddedTwitchClientID string
 
 const repo = "https://api.github.com/repos/dubenkodanil-png/YandexMusicStream/releases/latest"
@@ -463,13 +463,17 @@ func action(w http.ResponseWriter, r *http.Request) {
 		reply(w, map[string]any{"ok": true})
 	}
 }
+// The compact overlay is exclusively for currently playing Yandex Music.
+func yandexOverlayVisible(t Track) bool {
+ return t.Playing && t.Service != "YouTube" && (isYandexSource(t.Source) || (t.Source == playerSource && (t.Service == "" || t.Service == "Яндекс Музыка")))
+}
 func overlayData(w http.ResponseWriter, r *http.Request) {
 	mu.Lock()
 	defer mu.Unlock()
 	t := track
 	playerExpiredLocked(time.Now())
 	t = track
-	if !(isYandexSource(t.Source) || t.Source == playerSource) || (cfg.HidePaused && !t.Playing) {
+	if !yandexOverlayVisible(t) {
 		t = Track{}
 	}
 	if r.URL.Query().Get("test") == "1" {

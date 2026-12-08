@@ -14,7 +14,7 @@ func TestMixedQueue230(t *testing.T){
  if e:=addLocked("ya","Song","viewer2");e!=nil{t.Fatal(e)}
  owner:="test-owner-1234567890";d:=playerReq(t,map[string]any{"Action":"claim","Owner":owner});if d["youtubeID"]!="dQw4w9WgXcQ"||track.Service!="YouTube"||track.Title!="Song"||track.Requester!="viewer"{t.Fatal(d,track)}
  d=playerReq(t,map[string]any{"Action":"event","Owner":owner,"ID":"yt","Event":"playing"});if d["ok"]!=true{t.Fatal(d)}
- w:=httptest.NewRecorder();overlayData(w,httptest.NewRequest("GET","/api/overlay",nil));if !strings.Contains(w.Body.String(),"YouTube"){t.Fatal(w.Body.String())}
+ w:=httptest.NewRecorder();overlayData(w,httptest.NewRequest("GET","/api/overlay",nil));if strings.Contains(w.Body.String(),"YouTube"){t.Fatal("YouTube leaked into Yandex overlay",w.Body.String())}
  d=playerReq(t,map[string]any{"Action":"event","Owner":owner,"ID":"yt","Event":"youtubeError"});if d["ok"]!=true||!strings.HasPrefix(queue[0].Status,"Ошибка"){t.Fatal(d,queue)}
  cfg.YandexToken="test";d=playerReq(t,map[string]any{"Action":"claim","Owner":owner});if d["id"]!="ya"||track.Service!="Яндекс Музыка"{t.Fatal(d,track)}
 }
