@@ -1,4 +1,4 @@
-param([string]$Version='2.3.1')
+param([string]$Version='2.3.2')
 $ErrorActionPreference='Stop'
 if($Version -notmatch '^\d+\.\d+\.\d+$'){throw 'Invalid version'}
 Set-Location $PSScriptRoot

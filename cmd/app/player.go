@@ -30,6 +30,7 @@ type PlayerSession struct {
 	Track          Track
 	Last           time.Time
 	Wave           bool
+	Paused bool
 }
 
 var playback PlayerSession
@@ -202,12 +203,15 @@ func playerHandler(w http.ResponseWriter, r *http.Request) {
 		playback.Last = time.Now()
 		switch a.Event {
 		case "playing":
+			if updating {fail("Идёт обновление");return}
+			playback.Paused = false
 			track.Playing = true
 			mediaStatus = "Встроенный плеер · воспроизведение"
 			if playback.Wave {
 				mediaStatus = "Моя волна · воспроизведение"
 			}
 		case "pause", "waiting":
+			playback.Paused = a.Event == "pause"
 			track.Playing = false
 			mediaStatus = "Встроенный плеер · пауза / буферизация"
 		case "progress":

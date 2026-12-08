@@ -23,7 +23,7 @@ import (
 	"time"
 )
 
-var version = "2.3.1"
+var version = "2.3.2"
 var embeddedTwitchClientID string
 
 const repo = "https://api.github.com/repos/dubenkodanil-png/YandexMusicStream/releases/latest"
@@ -296,7 +296,7 @@ func state(w http.ResponseWriter, r *http.Request) {
 		cancelYandexLocked()
 		yandexAuthStatus = "Сеанс входа истёк. Начните заново."
 	}
-	reply(w, map[string]any{"musicAuthorized": cfg.YandexToken != "", "yandexAuthStatus": yandexAuthStatus, "yandexAuthCode": yandexAuthCode, "yandexAuthLink": yandexAuthLink, "yandexLogin": cfg.YandexLogin, "playerID": playback.ID, "playerWave": playback.Wave, "twitchConfigured": cfg.ClientID != "", "config": c, "queue": queue, "track": track, "mediaStatus": mediaStatus, "twitchStatus": twitchStatus, "updateStatus": updateStatus, "version": version, "available": release.Tag, "updating": updating, "startupCheckPending": startupCheckPending, "trayAvailable": trayAvailable(), "connected": twitchUID != "", "twitchLogin": twitchLogin})
+	reply(w, map[string]any{"musicAuthorized": cfg.YandexToken != "", "yandexAuthStatus": yandexAuthStatus, "yandexAuthCode": yandexAuthCode, "yandexAuthLink": yandexAuthLink, "yandexLogin": cfg.YandexLogin, "playerID": playback.ID, "manualUpdateAllowed":manualUpdateAllowedLocked(), "playerWave": playback.Wave, "twitchConfigured": cfg.ClientID != "", "config": c, "queue": queue, "track": track, "mediaStatus": mediaStatus, "twitchStatus": twitchStatus, "updateStatus": updateStatus, "version": version, "available": release.Tag, "updating": updating, "startupCheckPending": startupCheckPending, "trayAvailable": trayAvailable(), "connected": twitchUID != "", "twitchLogin": twitchLogin})
 }
 func addLocked(id, q, u string) error {
 	q = strings.TrimSpace(q)
@@ -390,6 +390,8 @@ func action(w http.ResponseWriter, r *http.Request) {
 		e = hidePanelInTray()
 	case "add":
 		e = addLocked(randomID(), a.Query, "Стример")
+	case "clearQueue":
+		e = clearQueueLocked()
 	case "remove", "up", "done", "open":
 		for i, o := range queue {
 			if o.ID != a.ID {
@@ -438,9 +440,10 @@ func action(w http.ResponseWriter, r *http.Request) {
 	case "install":
 		if updating || release.Tag == "" {
 			e = fmt.Errorf("Нет доступного обновления или установка уже запущена")
-		} else if !updateIdleLocked() {
-			e = fmt.Errorf("Остановите плеер и дождитесь завершения ожидающих заказов")
-		} else {
+		} else if !manualUpdateAllowedLocked() {
+			e = fmt.Errorf("Поставьте трек на паузу или остановите плеер")
+		} else if e = prepareManualUpdateLocked(); e == nil {
+			manualUpdate = true
 			startUpdateLocked(release)
 		}
 	case "exit":
@@ -662,9 +665,11 @@ func maybeAutoInstallLocked() {
 		updateStatus = "Доступна " + release.Tag + " · установка после завершения очереди"
 		return
 	}
+	manualUpdate = false
 	startUpdateLocked(release)
 }
 
+var manualUpdate bool
 var runUpdate = installUpdate
 
 func startUpdateLocked(rel Release) {
@@ -721,6 +726,7 @@ func installUpdate(rel Release) {
 	fail := func(e error) {
 		mu.Lock()
 		updating = false
+		manualUpdate = false
 		updateRetryAfter = time.Now().Add(15 * time.Minute)
 		updateStatus = "Ошибка обновления: " + e.Error()
 		mu.Unlock()
@@ -770,8 +776,9 @@ func installUpdate(rel Release) {
 		}
 		mu.Lock()
 		// New Twitch orders may arrive while downloading. Do not lose or interrupt them.
-		if !updateIdleLocked() {
+		if (!manualUpdate && !updateIdleLocked()) || (manualUpdate && playback.ID != "") {
 			updating = false
+			manualUpdate = false
 			updateRetryAfter = time.Now().Add(time.Minute)
 			updateStatus = "Новые заказы · обновление отложено"
 			mu.Unlock()
