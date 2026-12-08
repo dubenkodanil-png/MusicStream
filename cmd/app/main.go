@@ -23,7 +23,7 @@ import (
 	"time"
 )
 
-var version = "2.2.6"
+var version = "2.3.0"
 var embeddedTwitchClientID string
 
 const repo = "https://api.github.com/repos/dubenkodanil-png/YandexMusicStream/releases/latest"
@@ -71,6 +71,7 @@ type Config struct {
 	MaxQueue                                                                           int
 }
 type Track struct {
+ Service string `json:",omitempty"`
 	CoverURL                     string `json:",omitempty"`
 	Title, Artist, Source, Error string
 	Requester                    string `json:",omitempty"`
@@ -188,13 +189,14 @@ func main() {
 		}
 		return
 	}
+	youtubeOrigin = startYouTubeBridge()
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/" {
 			http.NotFound(w, r)
 			return
 		}
-		html(w, strings.ReplaceAll(ui, "__CSRF__", secret))
+		html(w, strings.ReplaceAll(strings.ReplaceAll(ui, "__CSRF__", secret), "__YT_ORIGIN__", youtubeOrigin))
 	})
 	mux.HandleFunc("/overlay", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("preview") == "1" && r.URL.Query().Get("test") == "1" {
@@ -301,6 +303,7 @@ func addLocked(id, q, u string) error {
 	if len(q) == 0 || len([]rune(q)) > 300 {
 		return fmt.Errorf("Введите название или ссылку (до 300 символов)")
 	}
+	if strings.Contains(q, "://") && !linkRE.MatchString(q) && youtubeID(q)=="" { return fmt.Errorf("Нужна ссылка на трек Яндекс Музыки или видео YouTube") }
 	if seen[id] {
 		return nil
 	}

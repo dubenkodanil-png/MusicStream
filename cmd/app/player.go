@@ -125,11 +125,6 @@ func playerHandler(w http.ResponseWriter, r *http.Request) {
 			fail("Плеер уже занят другой активной сессией")
 			return
 		}
-		if cfg.YandexToken == "" {
-			mu.Unlock()
-			fail("Войдите в Яндекс Музыку в настройках плеера")
-			return
-		}
 		var o Order
 		for i := range queue {
 			if queue[i].Status == statusWaiting {
@@ -139,8 +134,10 @@ func playerHandler(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		wave := o.ID == ""
+        ytID:=youtubeID(o.Query)
+        if !wave && ytID=="" && cfg.YandexToken=="" { for i:=range queue { if queue[i].ID==o.ID {queue[i].Status="Ошибка: нужна авторизация Яндекс Музыки";break} }; save();mu.Unlock();ok(map[string]any{"empty":true});return }
 		if wave {
-			if !cfg.MyWave || (cfg.AutoCheck && cfg.AutoInstall && newer(release.Tag) && validUpdateAsset(release) && !time.Now().Before(updateRetryAfter)) {
+			if cfg.YandexToken=="" || !cfg.MyWave || (cfg.AutoCheck && cfg.AutoInstall && newer(release.Tag) && validUpdateAsset(release) && !time.Now().Before(updateRetryAfter)) {
 				maybeAutoInstallLocked()
 				mu.Unlock()
 				ok(map[string]any{"empty": true})
@@ -160,7 +157,7 @@ func playerHandler(w http.ResponseWriter, r *http.Request) {
 		var e error
 		if wave {
 			src, t, e = waveResolve(ctx, tok)
-		} else {
+		} else if ytID!="" { t=resolveYouTube(ctx,ytID); if t.Title=="" {t.Title=o.Display}; if t.Title=="" {t.Title="Видео "+ytID};t.Service="YouTube" } else {
 			src, t, e = playerResolve(ctx, o.Query, tok)
 		}
 		mu.Lock()
@@ -179,6 +176,7 @@ func playerHandler(w http.ResponseWriter, r *http.Request) {
 			t.Requester = o.User
 		}
 		t.Source = playerSource
+        if t.Service=="" { t.Service="Яндекс Музыка" }
 		t.Playing = false
 		playback.URL = src
 		playback.Track = t
@@ -193,7 +191,7 @@ func playerHandler(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		save()
-		ok(map[string]any{"id": o.ID, "url": src, "track": t, "wave": wave})
+		ok(map[string]any{"id": o.ID, "url": src, "track": t, "wave": wave, "youtubeID":ytID})
 		return
 	case "event":
 		defer mu.Unlock()
@@ -217,7 +215,9 @@ func playerHandler(w http.ResponseWriter, r *http.Request) {
 			resetPlayerLocked("Ожидание следующего заказа", true)
 			ok(nil)
 			return
-		case "error":
+		case "youtubeError":
+            if playback.Track.Service!="YouTube" { fail("Не тот источник");return };resetPlayerLocked("Ошибка: видео YouTube недоступно или превышает ограничение",false);ok(nil);return
+        case "error":
 			resetPlayerLocked("Ошибка: аудио не воспроизводится; проверьте доступ и сеть", false)
 			ok(nil)
 			return

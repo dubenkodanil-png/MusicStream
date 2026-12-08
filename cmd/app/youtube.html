@@ -1,0 +1,14 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="referrer" content="strict-origin-when-cross-origin"><style>html,body,#player{margin:0;width:100%;height:100%;background:#000;color:white}iframe{display:block}</style><div id="player"></div><script>
+const parentOrigin='__PARENT_ORIGIN__',params=new URLSearchParams(location.search),generation=params.get('generation'),video=params.get('video');
+let p,ready=false,visible=false,initial=false,failed=false,vol=100,muted=false,startedAt=0;
+function send(type,extra={}){parent.postMessage({type,generation,...extra},parentOrigin)}
+function error(message){if(failed)return;failed=true;try{p?.pauseVideo()}catch(e){}send('error',{message})}
+function allowed(){return visible&&!document.hidden&&!failed}
+function enforce(){if(!ready||failed)return;const duration=Number(p.getDuration())||0;if(duration>900||(startedAt&&Date.now()-startedAt>900000)){error('Видео длиннее 15 минут');return}if(!allowed()&&[1,3].includes(p.getPlayerState()))p.pauseVideo()}
+function progress(){if(!ready||failed)return;enforce();if(!failed)send('progress',{position:p.getCurrentTime(),duration:p.getDuration(),volume:p.getVolume(),muted:p.isMuted()})}
+function maybeStart(){if(ready&&allowed()&&!initial){initial=true;p.playVideo()}}
+window.addEventListener('message',e=>{if(e.origin!==parentOrigin||e.source!==parent||e.data?.generation!==generation)return;let d=e.data;if(d.type==='visibility'){visible=d.visible===true;enforce();maybeStart()}else if(d.type==='sound'){vol=Math.max(0,Math.min(100,Number(d.volume)||0));muted=!!d.muted;if(ready){p.setVolume(vol);muted?p.mute():p.unMute()}}});
+document.addEventListener('visibilitychange',()=>{enforce()});
+window.onYouTubeIframeAPIReady=()=>{if(failed)return;p=new YT.Player('player',{width:'100%',height:'100%',videoId:video,playerVars:{origin:location.origin,autoplay:0,controls:1,playsinline:1},events:{onReady:()=>{ready=true;p.setVolume(vol);if(muted)p.mute();send('ready');enforce();maybeStart()},onStateChange:e=>{if(!ready||failed)return;if(e.data===1&&!startedAt)startedAt=Date.now();enforce();if(!failed)send('state',{state:e.data,position:p.getCurrentTime(),duration:p.getDuration()})},onError:e=>error('Ошибка плеера '+e.data),onAutoplayBlocked:()=>send('blocked')}})};
+send('bridge');const script=document.createElement('script');script.src='https://www.youtube.com/iframe_api';script.onerror=()=>error('Не удалось загрузить API YouTube');document.head.append(script);setInterval(progress,500);
+</script></html>

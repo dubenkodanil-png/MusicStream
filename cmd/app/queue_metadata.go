@@ -20,6 +20,7 @@ func orderDisplay(artist, title string) string {
 
 // Metadata lookup is independent of audio resolution; no audio is downloaded here.
 func lookupOrderDisplay(ctx context.Context, query, token string) (string, error) {
+	if id:=youtubeID(query);id!="" { t:=resolveYouTube(ctx,id);return orderDisplay(t.Artist,t.Title),nil }
 	m := linkRE.FindStringSubmatch(query)
 	if m == nil {
 		return "", nil
@@ -60,7 +61,7 @@ func enrichOneOrder(retry map[string]time.Time, now time.Time) {
 	live := map[string]bool{}
 	var selected Order
 	for _, o := range queue {
-		if o.Display != "" || !linkRE.MatchString(o.Query) {
+		if o.Display != "" || (!linkRE.MatchString(o.Query) && youtubeID(o.Query)=="") {
 			continue
 		}
 		live[o.ID] = true
@@ -86,7 +87,7 @@ func enrichOneOrder(retry map[string]time.Time, now time.Time) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if cfg.YandexToken != token {
+	if youtubeID(selected.Query)=="" && cfg.YandexToken != token {
 		delete(retry, selected.ID)
 		return
 	}
