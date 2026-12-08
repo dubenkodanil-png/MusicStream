@@ -23,7 +23,7 @@ import (
 	"time"
 )
 
-var version = "2.3.0"
+var version = "2.3.1"
 var embeddedTwitchClientID string
 
 const repo = "https://api.github.com/repos/dubenkodanil-png/YandexMusicStream/releases/latest"
@@ -369,7 +369,7 @@ func action(w http.ResponseWriter, r *http.Request) {
 			startTwitchLocked()
 		}
 	case "window":
-		e = saveWindowSize(a.Width, a.Height)
+		if !miniWindowActive() { e = saveWindowSize(a.Width, a.Height) }
 	case "overlaySave":
 		if a.Overlay == nil {
 			e = fmt.Errorf("Нет настроек виджета")
@@ -382,6 +382,10 @@ func action(w http.ResponseWriter, r *http.Request) {
 		} else {
 			e = saveAudioLocked(*a.Volume, *a.Muted)
 		}
+	case "miniOn":
+		if playback.Track.Service != "YouTube" || playback.ID == "" { e = fmt.Errorf("Мини-плеер доступен во время заказа YouTube") } else { e = setMiniWindow(true) }
+	case "miniOff":
+		e = setMiniWindow(false)
 	case "tray":
 		e = hidePanelInTray()
 	case "add":
