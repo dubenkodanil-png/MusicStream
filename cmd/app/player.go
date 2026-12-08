@@ -202,6 +202,7 @@ func playerHandler(w http.ResponseWriter, r *http.Request) {
 	case "event":
 		defer mu.Unlock()
 		if playback.ID == "" || playback.ID != a.ID || playback.Owner != a.Owner {
+			if a.Event=="progress" {ok(map[string]any{"stale":true});return}
 			fail("Сессия плеера больше не активна")
 			return
 		}

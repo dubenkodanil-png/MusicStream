@@ -1,12 +1,12 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><meta name="referrer" content="strict-origin-when-cross-origin"><style>html,body,#player{margin:0;width:100%;height:100%;background:#000;color:white}iframe{display:block}</style><div id="player"></div><script>
 const parentOrigin='__PARENT_ORIGIN__',params=new URLSearchParams(location.search),generation=params.get('generation'),video=params.get('video');
 const captions=params.get("cc")==="on",lang=params.get("lang")||"";const captionVars=captions?{cc_load_policy:1,...(/^[a-z]{2}$/.test(lang)?{cc_lang_pref:lang}:{})}:{};
-let p,ready=false,visible=false,initial=false,failed=false,vol=100,muted=false,startedAt=0,resumeVisible=false;
+let p,ready=false,visible=false,initial=false,failed=false,vol=params.has('volume')?Math.max(0,Math.min(100,Number(params.get('volume'))||0)):100,muted=false,startedAt=0,resumeVisible=false;
 function send(type,extra={}){parent.postMessage({type,generation,...extra},parentOrigin)}
 function error(message){if(failed)return;failed=true;try{p?.pauseVideo()}catch(e){}send('error',{message})}
 function allowed(){return visible&&!document.hidden&&!failed}
 function enforce(){if(!ready||failed)return;const duration=Number(p.getDuration())||0;if(duration>900||(startedAt&&Date.now()-startedAt>900000)){error('Видео длиннее 15 минут');return}if(!allowed()&&[1,3].includes(p.getPlayerState())){resumeVisible=true;p.pauseVideo()}}
-function progress(){if(!ready||failed)return;enforce();if(!failed)send('progress',{position:p.getCurrentTime(),duration:p.getDuration(),volume:p.getVolume(),muted:p.isMuted()})}
+function progress(){if(!ready||failed)return;enforce();if(!failed)send('progress',{state:p.getPlayerState(),position:p.getCurrentTime(),duration:p.getDuration(),volume:p.getVolume(),muted:p.isMuted()})}
 function maybeStart(){if(ready&&allowed()&&(!initial||resumeVisible)){initial=true;resumeVisible=false;p.playVideo()}}
 window.addEventListener('message',e=>{if(e.origin!==parentOrigin||e.source!==parent||e.data?.generation!==generation)return;let d=e.data;if(d.type==='visibility'){visible=d.visible===true;enforce();maybeStart()}else if(d.type==='control'&&ready){if(d.action==='pause'){resumeVisible=false;p.pauseVideo()}else if(d.action==='play'&&allowed()){initial=true;resumeVisible=false;p.playVideo()}}else if(d.type==='sound'){vol=Math.max(0,Math.min(100,Number(d.volume)||0));muted=!!d.muted;if(ready){p.setVolume(vol);muted?p.mute():p.unMute()}}});
 document.addEventListener('visibilitychange',()=>{enforce();maybeStart()});

@@ -42,9 +42,10 @@ func obsPlayerAPI(w http.ResponseWriter,r *http.Request){
   if obsReadyLocked(now)&&obsClient!=a.Client{reply(w,map[string]any{"ok":true,"busy":true});return}
   obsClient=a.Client;obsLast=now
   if playback.OBSClient!=a.Client||playback.Track.Service!="YouTube"||playback.VideoID==""{reply(w,map[string]any{"ok":true});return}
-  reply(w,map[string]any{"ok":true,"video":playback.VideoID,"generation":playback.OBSGeneration,"seq":playback.OBSSeq,"command":playback.OBSCommand,"volume":cfg.AudioVolume,"muted":cfg.AudioMuted,"title":track.Title,"requester":track.Requester,"artist":track.Artist,"style":youtubeWidgetLocked()});return
+  reply(w,map[string]any{"ok":true,"video":playback.VideoID,"generation":playback.OBSGeneration,"seq":playback.OBSSeq,"command":playback.OBSCommand,"volume":youtubeWidgetLocked().Volume,"muted":false,"title":track.Title,"requester":track.Requester,"artist":track.Artist,"style":youtubeWidgetLocked()});return
  }
  if !obsReadyLocked(now)||obsClient!=a.Client||playback.OBSClient!=a.Client||a.Generation==""||playback.OBSGeneration!=a.Generation||playback.Track.Service!="YouTube"||updating{reply(w,map[string]any{"ok":false});return}
+ playback.Last=now
  switch a.Event{
  case "playing":
   track.Playing=true;playback.Paused=false;mediaStatus="YouTube · OBS · воспроизведение"
