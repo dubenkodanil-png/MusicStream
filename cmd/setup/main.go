@@ -20,7 +20,7 @@ var payload []byte
 
 //go:embed app.ico
 var icon []byte
-var version = "3.1.1"
+var version = "3.1.2"
 var user32 = syscall.NewLazyDLL("user32.dll").NewProc("MessageBoxW")
 
 func msg(text string, flags uintptr) uintptr {
@@ -44,11 +44,17 @@ func launch(p string) error {
 	return c.Start()
 }
 func main() {
-	if e := install(); e != nil {
-		msg("Ошибка: "+e.Error(), 0x10)
+	logf, logPath, closeLog := setupLogger(os.Getenv("LOCALAPPDATA"))
+	defer closeLog()
+	logf("Начало установки версии %s",version)
+	if e := install(logf); e != nil {
+		logf("Ошибка: %v",e)
+		msg("Ошибка: "+e.Error()+"\n\nЖурнал: "+logPath, 0x10)
+		return
 	}
+	logf("Завершено")
 }
-func install() error {
+func install(logf func(string,...any)) error {
 	base := os.Getenv("LOCALAPPDATA")
 	if base == "" {
 		return fmt.Errorf("LOCALAPPDATA не найден")
@@ -83,8 +89,9 @@ func install() error {
 		if pid, e := strconv.Atoi(os.Args[2]); e == nil && pid > 0 {
 			h, e := syscall.OpenProcess(0x00100000, false, uint32(pid))
 			if e == nil {
-				syscall.WaitForSingleObject(h, 20000)
+				result, waitErr := syscall.WaitForSingleObject(h, 30000)
 				syscall.CloseHandle(h)
+				if result != 0 {return fmt.Errorf("Предыдущая версия не завершилась (код %d, %v). Закройте её и повторите обновление",result,waitErr)}
 			}
 		}
 	} else {
@@ -92,54 +99,63 @@ func install() error {
 		_ = run("taskkill.exe", "/IM", "YandexMusicStream.exe", "/F")
 	}
 	if e = os.MkdirAll(dir, 0700); e != nil {
-		return e
+		return fmt.Errorf("Создание папки установки: %w",e)
 	}
-	tmp := app + ".new"
-	if e = os.WriteFile(tmp, payload, 0700); e != nil {
-		return e
-	}
-	for i := 0; i < 20; i++ {
-		e = os.Rename(tmp, app)
-		if e == nil {
-			break
-		}
-		time.Sleep(500 * time.Millisecond)
-	}
-	if e != nil {
-		return e
-	}
-	b, e := os.ReadFile(self)
-	if e != nil {
-		return e
-	}
-	if e = os.WriteFile(setup, b, 0700); e != nil {
-		return e
-	}
-	if e = os.WriteFile(filepath.Join(dir, "MusicStream.ico"), icon, 0600); e != nil {
-		return e
-	}
-	if e = shortcuts(dir, false); e != nil {
-		return e
-	}
+	logf("Замена исполняемого файла")
+	if e = replaceInstalledFile(app,payload,0700); e != nil {return fmt.Errorf("Замена MusicStream.exe: %w",e)}
+	// Shortcut, icon and uninstall metadata repair is best-effort. The new
+	// executable must still launch if a shell folder or registry entry is locked.
+	optionalSetup(logf,"Обновление деинсталлятора",func()error{b,e:=os.ReadFile(self);if e!=nil{return e};return replaceInstalledFile(setup,b,0700)})
+	optionalSetup(logf,"Обновление значка",func()error{return replaceInstalledFile(filepath.Join(dir,"MusicStream.ico"),icon,0600)})
+	optionalSetup(logf,"Ярлыки рабочего стола и меню Пуск",func()error{return shortcuts(dir,false)})
 	key := `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\MusicStream`
 	for k, v := range map[string]string{"DisplayName": "MusicStream", "DisplayVersion": version, "Publisher": "MusicStream", "InstallLocation": dir, "DisplayIcon": filepath.Join(dir, "MusicStream.ico"), "UninstallString": `"` + setup + `" --uninstall`} {
-		if e = run("reg.exe", "add", key, "/v", k, "/t", "REG_SZ", "/d", v, "/f"); e != nil {
-			return e
-		}
+		optionalSetup(logf,"Реестр: "+k,func()error{return run("reg.exe","add",key,"/v",k,"/t","REG_SZ","/d",v,"/f")})
 	}
-	// Only retire known legacy installation files after the new executable, shortcuts and registry are ready.
-	_ = run("reg.exe","delete",`HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\YandexMusicStream`,"/f")
-	for _,name:=range []string{"YandexMusicStream.exe","YandexMusicStream.ico","Uninstall.exe"}{_ = os.Remove(filepath.Join(legacyDir,name))}
-	_ = os.Remove(legacyDir)
-	if !update {
-		msg("Установка завершена. Приложение будет запущено.", 0x40)
+	logf("Запуск MusicStream.exe")
+	if e=launch(app);e!=nil{return fmt.Errorf("Запуск MusicStream: %w",e)}
+	// Retire legacy files only after successful process creation. Preserve all profiles.
+	if e=os.Remove(filepath.Join(legacyDir,"YandexMusicStream.exe"));e==nil||os.IsNotExist(e){
+		_ = run("reg.exe","delete",`HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\YandexMusicStream`,"/f")
+		for _,name:=range []string{"YandexMusicStream.ico","Uninstall.exe"}{_ = os.Remove(filepath.Join(legacyDir,name))}
+		_ = os.Remove(legacyDir)
 	}
-	return launch(app)
+	if !update {msg("Установка завершена. MusicStream запущен.", 0x40)}
+	return nil
 }
 func shortcuts(dir string, remove bool) error {
-	script := `$ErrorActionPreference='Stop'; $w=New-Object -ComObject WScript.Shell; $desktop=[Environment]::GetFolderPath('Desktop'); $programs=[Environment]::GetFolderPath('Programs'); $d=$env:YMS_INSTALL; foreach($p in @($desktop,$programs)){ $link=Join-Path $p 'MusicStream.lnk'; if($env:YMS_REMOVE -eq '1'){Remove-Item -LiteralPath $link -ErrorAction SilentlyContinue}else{$s=$w.CreateShortcut($link);$s.TargetPath=Join-Path $d 'MusicStream.exe';$s.WorkingDirectory=$d;$s.IconLocation=(Join-Path $d 'MusicStream.ico') + ",0";$s.Description='MusicStream - Twitch, Yandex Music and YouTube';$s.Save();Remove-Item -LiteralPath (Join-Path $p 'YandexMusicStream.lnk') -ErrorAction SilentlyContinue}}`
-	c := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script)
-	c.Env = append(os.Environ(), "YMS_INSTALL="+dir, "YMS_REMOVE="+map[bool]string{true: "1", false: "0"}[remove])
-	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
-	return c.Run()
+ // Process the two shell locations independently. Missing redirected folders,
+ // locked links, and COM failures should be logged, not prevent app startup.
+ script := `$ErrorActionPreference='Stop'; $errors=@(); $w=New-Object -ComObject WScript.Shell; foreach($kind in @('DesktopDirectory','Programs')){try{$p=[Environment]::GetFolderPath($kind); if([string]::IsNullOrWhiteSpace($p)){throw "Shell folder unavailable: $kind"}; $link=Join-Path $p 'MusicStream.lnk'; if($env:YMS_REMOVE -eq '1'){Remove-Item -LiteralPath $link -ErrorAction SilentlyContinue;continue}; if(!(Test-Path -LiteralPath $p -PathType Container)){throw "Shell folder does not exist: $kind"}; $d=$env:YMS_INSTALL; $s=$w.CreateShortcut($link);$s.TargetPath=Join-Path $d 'MusicStream.exe';$s.WorkingDirectory=$d;$s.IconLocation=(Join-Path $d 'MusicStream.ico') + ",0";$s.Description='MusicStream - Twitch, Yandex Music and YouTube';$s.Save();Remove-Item -LiteralPath (Join-Path $p 'YandexMusicStream.lnk') -ErrorAction SilentlyContinue}catch{$errors+=($kind+': '+$_.Exception.Message)}}; if($errors.Count){$errors|ForEach-Object{[Console]::Error.WriteLine($_)};exit 1}`
+ c:=exec.Command("powershell.exe","-NoProfile","-NonInteractive","-Command",script)
+ c.Env=append(os.Environ(),"YMS_INSTALL="+dir,"YMS_REMOVE="+map[bool]string{true:"1",false:"0"}[remove])
+ c.SysProcAttr=&syscall.SysProcAttr{HideWindow:true,CreationFlags:0x08000000}
+ output,e:=c.CombinedOutput()
+ if e!=nil{return fmt.Errorf("PowerShell: %w; %s",e,strings.TrimSpace(string(output)))}
+ return nil
+}
+func optionalSetup(logf func(string,...any),stage string,fn func()error){
+ if e:=fn();e!=nil{logf("Предупреждение — %s: %v",stage,e);return}
+ logf("%s: OK",stage)
+}
+func replaceInstalledFile(path string,data []byte,mode os.FileMode)error{
+ f,e:=os.CreateTemp(filepath.Dir(path),".musicstream-*.new")
+ if e!=nil{return e}
+ tmp:=f.Name();defer os.Remove(tmp)
+ if e=f.Chmod(mode);e!=nil{f.Close();return e}
+ if _,e=f.Write(data);e!=nil{f.Close();return e}
+ if e=f.Sync();e!=nil{f.Close();return e}
+ if e=f.Close();e!=nil{return e}
+ for i:=0;i<20;i++{if e=os.Rename(tmp,path);e==nil{return nil};time.Sleep(500*time.Millisecond)}
+ return e
+}
+func setupLogger(base string)(func(string,...any),string,func()){
+ if base==""{base=os.TempDir()}
+ dir:=filepath.Join(base,"MusicStream")
+ path:=filepath.Join(dir,"setup.log")
+ _=os.MkdirAll(dir,0700)
+ f,e:=os.OpenFile(path,os.O_CREATE|os.O_WRONLY|os.O_APPEND,0600)
+ if e!=nil{path=filepath.Join(os.TempDir(),"MusicStream-setup.log");f,e=os.OpenFile(path,os.O_CREATE|os.O_WRONLY|os.O_APPEND,0600)}
+ if e!=nil{return func(string,...any){},"недоступен",func(){}}
+ return func(format string,args ...any){fmt.Fprintf(f,"%s %s\n",time.Now().Format(time.RFC3339),fmt.Sprintf(format,args...));_ = f.Sync()},path,func(){_ = f.Close()}
 }
