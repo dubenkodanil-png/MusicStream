@@ -34,5 +34,5 @@ func TestOBSTransition237(t *testing.T){
  d=call("ended",g);if d["ok"]!=false||playback.ID!="ya"{t.Fatal("stale end interrupted next",d)}
  d=playerReq(t,map[string]any{"Action":"event","Owner":owner,"ID":"ya","Event":"ended"});if d["ok"]!=true{t.Fatal(d)}
  d=claim();if d["wave"]!=true||track.Title!="Wave"{t.Fatal("wave fallback",d,track)}
- if !strings.Contains(ui,"if(id&&!activeOBS&&!transitioning)")||!strings.Contains(ui,"waveRetryAt=0;msgPlayer('Переход к следующему треку')"){t.Fatal("UI handoff missing")}
+ if !strings.Contains(ui,"if(id&&!activeOBS&&!transitioning&&!progressBusy)")||!strings.Contains(ui,"waveRetryAt=0;msgPlayer('Переход к следующему треку')"){t.Fatal("UI handoff missing")}
 }

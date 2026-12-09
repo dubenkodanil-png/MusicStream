@@ -721,8 +721,8 @@ func checkUpdate() {
 	updateStatus = "Проверка обновлений…"
 	mu.Unlock()
 	var rel Release
-	e := httpJSON(context.Background(), "GET", repo, nil, map[string]string{"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}, &rel)
-	if e != nil {rel=Release{};e=httpJSON(context.Background(),"GET",renamedRepo,nil,map[string]string{"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"},&rel)}
+	e := httpJSON(context.Background(), "GET", renamedRepo, nil, map[string]string{"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}, &rel)
+	if e != nil {rel=Release{};e=httpJSON(context.Background(),"GET",repo,nil,map[string]string{"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"},&rel)}
 	mu.Lock()
 	defer mu.Unlock()
 	checking = false
