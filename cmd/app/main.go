@@ -23,7 +23,7 @@ import (
 	"time"
 )
 
-var version = "3.1.3"
+var version = "3.1.4"
 var embeddedTwitchClientID string
 
 const repo = "https://api.github.com/repos/dubenkodanil-png/YandexMusicStream/releases/latest"
@@ -65,6 +65,8 @@ var lastCheck time.Time
 var port = "17843"
 
 type Config struct {
+ OrderSources *OrderSourceSettings `json:",omitempty"`
+ SourceAutoPause string `json:",omitempty"`
 	YouTubeWidget *YouTubeWidgetSettings `json:",omitempty"`
 	YouTubeOBS bool
 	Overlay                                                                            *OverlaySettings `json:",omitempty"`
@@ -320,6 +322,7 @@ func addLocked(id, q, u string) error {
 	if seen[id] {
 		return nil
 	}
+ if e:=checkOrderSource(cfg.OrderSources,q);e!=nil{return e}
 	if len(queue) >= cfg.MaxQueue {
 		return fmt.Errorf("Очередь заполнена")
 	}
@@ -354,6 +357,7 @@ func action(w http.ResponseWriter, r *http.Request) {
 		c := a.Config
 		c.Overlay, c.Accent, c.HidePaused = cfg.Overlay, cfg.Accent, cfg.HidePaused
 		c.YouTubeWidget=cfg.YouTubeWidget
+ c.OrderSources,c.SourceAutoPause=cfg.OrderSources,cfg.SourceAutoPause
 		c.ClientID = cfg.ClientID
 		c.Reward = strings.TrimSpace(c.Reward)
 		c.RewardID = strings.TrimSpace(c.RewardID)

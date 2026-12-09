@@ -87,17 +87,15 @@ func rewardBody(v RewardSettings, update bool) (map[string]any, error) {
 	return b, nil
 }
 func rewardsHandler(w http.ResponseWriter, r *http.Request) {
+ rewardWriteMu.Lock();defer rewardWriteMu.Unlock()
 	fail := func(e error) { reply(w, map[string]any{"ok": false, "error": e.Error()}) }
 	mu.Lock()
 	c, uid, gen := cfg, twitchUID, twitchGeneration
 	mu.Unlock()
-	if uid == "" || c.Token == "" {
-		fail(fmt.Errorf("Сначала войдите в Twitch с правом управления наградами"))
-		return
-	}
 	var req struct {
 		Action string
 		Reward RewardSettings
+ Sources *OrderSourceSettings
 	}
 	if r.Method == "GET" {
 		req.Action = "list"
@@ -105,6 +103,11 @@ func rewardsHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Bad request", 400)
 		return
 	}
+ if req.Action=="sources" {
+  result,err:=saveOrderSources(r.Context(),req.Sources)
+  if err!=nil {fail(err);return}; reply(w,result);return
+ }
+ if uid==""||c.Token=="" {fail(fmt.Errorf("Сначала войдите в Twitch с правом управления наградами"));return}
 	q := url.Values{"broadcaster_id": {uid}}
 	method := "GET"
 	var body string
@@ -121,6 +124,11 @@ func rewardsHandler(w http.ResponseWriter, r *http.Request) {
 			method = "PATCH"
 			q.Set("id", req.Reward.ID)
 		}
+  req.Reward.Prompt=orderSourcePrompt(c.OrderSources)
+  if orderSourcesOff(c.OrderSources) {
+   if req.Action=="create" {fail(fmt.Errorf("Включите хотя бы один источник перед созданием награды"));return}
+   req.Reward.Paused=true
+  }
 		b, e := rewardBody(req.Reward, method == "PATCH")
 		if e != nil {
 			fail(e)
@@ -155,6 +163,7 @@ func rewardsHandler(w http.ResponseWriter, r *http.Request) {
 			fail(fmt.Errorf("Аккаунт изменился, обновите список наград"))
 			return
 		}
+  if !orderSourcesOff(cfg.OrderSources) && cfg.SourceAutoPause==result[0].ID {cfg.SourceAutoPause=""}
 		cfg.RewardID = result[0].ID
 		cfg.Reward = result[0].Title
 		save()

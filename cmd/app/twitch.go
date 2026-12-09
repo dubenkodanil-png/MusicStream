@@ -309,13 +309,24 @@ func eventSocket(ctx context.Context, gen int, c Config, uid, login string, set 
 			if v.ID == "" || ((c.RewardID != "" && v.Reward.ID != c.RewardID) || (c.RewardID == "" && !strings.EqualFold(v.Reward.Title, c.Reward))) {
 				continue
 			}
+            refund:=false
 			mu.Lock()
 			if gen == twitchGeneration {
 				if e := addLocked(v.ID, v.Input, v.User); e != nil {
 					twitchStatus = "Заказ не принят: " + e.Error()
+                    refund=e==errYandexOrdersOff || e==errYouTubeOrdersOff
 				}
 			}
+            refundConfig:=cfg
 			mu.Unlock()
+            if refund {
+                e:=refundDisabledOrder(ctx,refundConfig,uid,v.Reward.ID,v.ID)
+                mu.Lock()
+                if gen==twitchGeneration {
+                    if e!=nil {twitchStatus="Источник отключён; автоматический возврат баллов не удался: "+e.Error()} else {twitchStatus="Источник отключён; баллы возвращены"}
+                }
+                mu.Unlock()
+            }
 		}
 	}
 }
