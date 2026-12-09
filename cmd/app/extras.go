@@ -166,13 +166,19 @@ func extrasHandler(w http.ResponseWriter,r *http.Request){
  fail:=func(e error){reply(w,map[string]any{"ok":false,"error":e.Error()})}
  mu.Lock();defer mu.Unlock()
  switch a.Action{
- case "settings":
-  if a.Settings==nil{fail(errors.New("Нет настроек"));return};if e:=validateExtras(*a.Settings);e!=nil{fail(e);return};old:=cfg.Extras;cfg.Extras=a.Settings;if e:=saveChecked();e!=nil{cfg.Extras=old;fail(e);return}
+ case "settings","widgetSettings","blacklistSettings":
+  if a.Settings==nil{fail(errors.New("Нет настроек"));return};s:=*a.Settings;current:=extraSettings(cfg.Extras)
+  if a.Action=="widgetSettings"{s.BlockTracks,s.BlockArtists,s.BlockUsers=current.BlockTracks,current.BlockArtists,current.BlockUsers}
+  if a.Action=="blacklistSettings"{current.BlockTracks,current.BlockArtists,current.BlockUsers=s.BlockTracks,s.BlockArtists,s.BlockUsers;s=current}
+  if e:=validateExtras(s);e!=nil{fail(e);return};old:=cfg.Extras;cfg.Extras=&s;if e:=saveChecked();e!=nil{cfg.Extras=old;fail(e);return}
  case "banTrack","banUser":
   oldSettings,oldQueue:=cfg.Extras,queue
   s,kept,added,err:=banFromQueue(extraSettings(cfg.Extras),queue,a.ID,a.Action,playback.ID,playback.Track);if err!=nil{fail(err);return}
+  oldLog:=orderLog
   cfg.Extras=&s;queue=kept
-  if err=saveChecked();err!=nil{cfg.Extras=oldSettings;queue=oldQueue;fail(err);return}
+  reason:="Трек заблокирован";if a.Action=="banUser"{reason="Пользователь заблокирован"}
+  logRemovedLocked(oldQueue,kept,reason)
+  if err=saveChecked();err!=nil{cfg.Extras=oldSettings;queue=oldQueue;orderLog=oldLog;fail(err);return}
   reply(w,map[string]any{"ok":true,"removed":len(oldQueue)-len(kept),"added":added});return
  case "history":
   reply(w,map[string]any{"ok":true,"history":listeningHistory});return

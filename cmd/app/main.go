@@ -23,7 +23,7 @@ import (
 	"time"
 )
 
-var version = "3.1.7"
+var version = "3.1.8"
 var embeddedTwitchClientID string
 
 const repo = "https://api.github.com/repos/dubenkodanil-png/YandexMusicStream/releases/latest"
@@ -90,6 +90,7 @@ type Track struct {
 	Position, Duration           int
 }
 type Order struct {
+ RewardID, BroadcasterID string `json:",omitempty"`
  ResolvedKey string `json:",omitempty"`
 	ID, Query, User, Status string
 	Display                 string `json:",omitempty"`
@@ -107,6 +108,7 @@ type Disk struct {
 	Config Config
 	Queue  []Order
 	Seen   map[string]bool
+ OrderLog []OrderLogEntry `json:",omitempty"`
 }
 
 func randomID() string {
@@ -132,7 +134,7 @@ func saveChecked() error {
 	if err != nil {
 		return err
 	}
-	b, err := json.MarshalIndent(Disk{diskCfg, queue, seen}, "", "  ")
+	b, err := json.MarshalIndent(Disk{Config:diskCfg,Queue:queue,Seen:seen,OrderLog:orderLog}, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -148,6 +150,7 @@ func load() {
 		d := Disk{Config: cfg, Seen: map[string]bool{}}
 		if json.Unmarshal(b, &d) == nil {
 			cfg = d.Config
+            orderLog=d.OrderLog
 			cfg.Token = unprotectToken(cfg.Token)
 			cfg.RefreshToken = unprotectToken(cfg.RefreshToken)
 			cfg.YandexToken = unprotectToken(cfg.YandexToken)
@@ -177,6 +180,7 @@ func main() {
 	dir = musicDataDir(base)
 	os.MkdirAll(dir, 0700)
 	load()
+ go refundWorker()
  loadListeningHistory()
 	startupCheckPending = cfg.AutoCheck
 	if startupCheckPending {
@@ -227,6 +231,7 @@ func main() {
 	mux.HandleFunc("/api/player", guard(playerHandler))
  mux.HandleFunc("/api/library",guard(libraryHandler))
  mux.HandleFunc("/api/extras",guard(extrasHandler))
+ mux.HandleFunc("/api/order-log",guard(orderLogHandler))
  mux.HandleFunc("/api/stream-widgets",streamWidgetsData)
  mux.HandleFunc("/stream-widget",streamWidgetPage)
  mux.HandleFunc("/audio-stream",audioStreamHandler)
@@ -320,10 +325,12 @@ func state(w http.ResponseWriter, r *http.Request) {
 		cancelYandexLocked()
 		yandexAuthStatus = "Сеанс входа истёк. Начните заново."
 	}
-	reply(w, map[string]any{"musicAuthorized": cfg.YandexToken != "", "historyLast":historyLastLocked(), "libraryAccount":yandexAuthGeneration, "yandexAuthStatus": yandexAuthStatus, "yandexAuthCode": yandexAuthCode, "yandexAuthLink": yandexAuthLink, "yandexLogin": cfg.YandexLogin, "playerID": playback.ID, "obsReady":obsReadyLocked(time.Now()), "obsPlayback":playback.OBSClient!="", "manualUpdateAllowed":manualUpdateAllowedLocked(), "playerWave": playback.Wave, "twitchConfigured": cfg.ClientID != "", "config": c, "queue": queue, "track": track, "mediaStatus": mediaStatus, "twitchStatus": twitchStatus, "updateStatus": updateStatus, "version": version, "available": release.Tag, "updating": updating, "startupCheckPending": startupCheckPending, "trayAvailable": trayAvailable(), "connected": twitchUID != "", "twitchLogin": twitchLogin})
+	reply(w, map[string]any{"musicAuthorized": cfg.YandexToken != "", "historyLast":historyLastLocked(), "orderLog":orderLog, "libraryAccount":yandexAuthGeneration, "yandexAuthStatus": yandexAuthStatus, "yandexAuthCode": yandexAuthCode, "yandexAuthLink": yandexAuthLink, "yandexLogin": cfg.YandexLogin, "playerID": playback.ID, "obsReady":obsReadyLocked(time.Now()), "obsPlayback":playback.OBSClient!="", "manualUpdateAllowed":manualUpdateAllowedLocked(), "playerWave": playback.Wave, "twitchConfigured": cfg.ClientID != "", "config": c, "queue": queue, "track": track, "mediaStatus": mediaStatus, "twitchStatus": twitchStatus, "updateStatus": updateStatus, "version": version, "available": release.Tag, "updating": updating, "startupCheckPending": startupCheckPending, "trayAvailable": trayAvailable(), "connected": twitchUID != "", "twitchLogin": twitchLogin})
 }
-func addLocked(id, q, u string) error {
-	q = strings.TrimSpace(q)
+func addLocked(id,q,u string)error{return addOrderLocked(Order{ID:id,Query:q,User:u})}
+func addOrderLocked(o Order) error {
+ id,q,u:=o.ID,strings.TrimSpace(o.Query),o.User
+ if seen[id] {return nil}
 	if len(q) == 0 || len([]rune(q)) > 300 {
 		return fmt.Errorf("Введите название или ссылку (до 300 символов)")
 	}
@@ -336,10 +343,11 @@ func addLocked(id, q, u string) error {
 	if countViewerOrders(queue) >= cfg.MaxQueue {
 		return fmt.Errorf("Очередь заполнена")
 	}
-	queue = append(queue, Order{ID: id, Query: q, User: u, Status: "Ожидает", Created: time.Now()})
-	seen[id] = true
+ o.Query=q;o.Status=statusWaiting;o.Created=time.Now()
+ old:=queue
+ queue=append(queue,o);seen[id]=true
+ if err:=saveChecked();err!=nil{queue=old;delete(seen,id);return fmt.Errorf("Не удалось сохранить заказ: %w",err)}
  if u!="Стример" {recordOrderAlertLocked(id,q,u)}
-	save()
 	return nil
 }
 func action(w http.ResponseWriter, r *http.Request) {
@@ -422,18 +430,21 @@ func action(w http.ResponseWriter, r *http.Request) {
 	case "tray":
 		e = hidePanelInTray()
 	case "add":
-		e = addLocked(randomID(), a.Query, "Стример")
+        id:=randomID();e = addLocked(id, a.Query, "Стример")
+        if e!=nil{logOrderLocked(Order{ID:id,Query:a.Query,User:"Стример"},"Не добавлен",e.Error(),false);save()}
 	case "obsToggle":
 		e = toggleOBSLocked()
 	case "clearQueue":
-		e = clearQueueLocked()
-	case "remove", "up", "done", "open":
+        e = removeOrdersLocked("",true)
+	case "remove":
+        e=removeOrdersLocked(a.ID,false)
+ case "up", "done", "open":
 		for i, o := range queue {
 			if o.ID != a.ID {
 				continue
 			}
 			switch a.Action {
-			case "remove", "done":
+			case "done":
 				if o.Status == statusSending || o.ID == playback.ID {
 					e = fmt.Errorf("Остановите или пропустите текущий трек")
 					break

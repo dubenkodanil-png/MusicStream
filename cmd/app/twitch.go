@@ -309,24 +309,17 @@ func eventSocket(ctx context.Context, gen int, c Config, uid, login string, set 
 			if v.ID == "" || ((c.RewardID != "" && v.Reward.ID != c.RewardID) || (c.RewardID == "" && !strings.EqualFold(v.Reward.Title, c.Reward))) {
 				continue
 			}
-            refund:=false
-			mu.Lock()
-			if gen == twitchGeneration {
-				if e := addLocked(v.ID, v.Input, v.User); e != nil {
-					twitchStatus = "Заказ не принят: " + e.Error()
-                    refund=e==errYandexOrdersOff || e==errYouTubeOrdersOff || e==errBlockedOrder
-				}
-			}
-            refundConfig:=cfg
-			mu.Unlock()
-            if refund {
-                e:=refundDisabledOrder(ctx,refundConfig,uid,v.Reward.ID,v.ID)
-                mu.Lock()
-                if gen==twitchGeneration {
-                    if e!=nil {twitchStatus="Заказ отклонён; автоматический возврат баллов не удался: "+e.Error()} else {twitchStatus="Заказ отклонён; баллы возвращены"}
+            mu.Lock()
+            if gen==twitchGeneration && !seen[v.ID] {
+                o:=Order{ID:v.ID,Query:v.Input,User:v.User,RewardID:v.Reward.ID,BroadcasterID:uid}
+                if e:=addOrderLocked(o);e!=nil{
+                    twitchStatus="Заказ не принят: "+e.Error()
+                    logOrderLocked(o,"Не добавлен",e.Error(),true)
+                    seen[v.ID]=true
+                    if err:=saveChecked();err!=nil{twitchStatus+="; журнал не сохранён: "+err.Error()}
                 }
-                mu.Unlock()
             }
+            mu.Unlock()
 		}
 	}
 }

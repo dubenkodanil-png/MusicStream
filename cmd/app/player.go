@@ -64,6 +64,7 @@ func resetPlayerLocked(status string, remove bool) {
 				queue = append(queue[:i], queue[i+1:]...)
 			} else {
 				queue[i].Status = status
+                if strings.HasPrefix(status,"Ошибка:"){logOrderLocked(queue[i],"Ошибка воспроизведения",status,false)}
 			}
 			break
 		}
@@ -138,7 +139,7 @@ func playerHandler(w http.ResponseWriter, r *http.Request) {
 		wave := o.ID == ""
 		if !wave && youtubeID(o.Query)!="" && cfg.YouTubeOBS && !obsReadyLocked(time.Now()) { for i:=range queue {if queue[i].ID==o.ID {queue[i].Status=statusWaiting;break}};mu.Unlock();ok(map[string]any{"empty":true,"obsWaiting":true});return }
         ytID:=youtubeID(o.Query)
-        if !wave && ytID=="" && cfg.YandexToken=="" { for i:=range queue { if queue[i].ID==o.ID {queue[i].Status="Ошибка: нужна авторизация Яндекс Музыки";break} }; save();mu.Unlock();ok(map[string]any{"empty":true});return }
+        if !wave && ytID=="" && cfg.YandexToken=="" { for i:=range queue { if queue[i].ID==o.ID {queue[i].Status="Ошибка: нужна авторизация Яндекс Музыки";logOrderLocked(queue[i],"Ошибка воспроизведения",queue[i].Status,false);break} }; save();mu.Unlock();ok(map[string]any{"empty":true});return }
 		if wave {
 			if cfg.YandexToken=="" || !cfg.MyWave || (cfg.AutoCheck && cfg.AutoInstall && newer(release.Tag) && validUpdateAsset(release) && !time.Now().Before(updateRetryAfter)) {
 				maybeAutoInstallLocked()
