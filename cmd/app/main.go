@@ -23,7 +23,7 @@ import (
 	"time"
 )
 
-var version = "3.1.2"
+var version = "3.1.4"
 var embeddedTwitchClientID string
 
 const repo = "https://api.github.com/repos/dubenkodanil-png/YandexMusicStream/releases/latest"
