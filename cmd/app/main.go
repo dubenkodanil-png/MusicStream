@@ -23,7 +23,7 @@ import (
 	"time"
 )
 
-var version = "3.1.2"
+var version = "3.1.3"
 var embeddedTwitchClientID string
 
 const repo = "https://api.github.com/repos/dubenkodanil-png/YandexMusicStream/releases/latest"
@@ -76,6 +76,8 @@ type Config struct {
 	MaxQueue                                                                           int
 }
 type Track struct {
+ waveIdentity waveIdentity
+ waveBatch string
  Service string `json:",omitempty"`
 	CoverURL                     string `json:",omitempty"`
 	Title, Artist, Source, Error string

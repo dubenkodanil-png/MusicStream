@@ -20,7 +20,7 @@ var payload []byte
 
 //go:embed app.ico
 var icon []byte
-var version = "3.1.2"
+var version = "3.1.3"
 var user32 = syscall.NewLazyDLL("user32.dll").NewProc("MessageBoxW")
 
 func msg(text string, flags uintptr) uintptr {

@@ -33,6 +33,8 @@ type PlayerSession struct {
 	Track          Track
 	Last           time.Time
 	Wave           bool
+ waveToken string
+ waveStarted bool
 	Paused bool
 }
 
@@ -152,7 +154,7 @@ func playerHandler(w http.ResponseWriter, r *http.Request) {
 			o.ID = "wave-" + randomID()
 		}
 		tok := cfg.YandexToken
-		playback = PlayerSession{ID: o.ID, Owner: a.Owner, Last: time.Now(), Wave: wave}
+		playback = PlayerSession{ID: o.ID, Owner: a.Owner, Last: time.Now(), Wave: wave, waveToken: tok}
 		if ytID!="" && cfg.YouTubeOBS {playback.OBSClient=obsClient;playback.OBSGeneration=randomID();playback.VideoID=ytID}
 		mediaStatus = "Получение аудио"
 		save()
@@ -221,6 +223,11 @@ func playerHandler(w http.ResponseWriter, r *http.Request) {
 			mediaStatus = "Встроенный плеер · воспроизведение"
 			if playback.Wave {
 				mediaStatus = "Моя волна · воспроизведение"
+                if !playback.waveStarted && playback.Track.waveIdentity.ID!="" {
+                    playback.waveStarted=true
+                    waveRecord(playback.Track.waveIdentity)
+                    waveStartSession(playback.waveToken,playback.Track.waveIdentity,playback.Track.waveBatch)
+                }
 			}
 		case "pause", "waiting":
 			playback.Paused = a.Event == "pause"
@@ -228,6 +235,12 @@ func playerHandler(w http.ResponseWriter, r *http.Request) {
 			mediaStatus = "Встроенный плеер · пауза / буферизация"
 		case "progress":
 		case "ended", "skip":
+            if playback.Wave && playback.Track.waveIdentity.ID!="" && (playback.waveStarted || a.Event=="skip") {
+                kind:="skip"; if a.Event=="ended" {kind="trackFinished"}
+                seconds:=a.Position; if seconds<0 {seconds=track.Position}; if seconds<0 {seconds=0}; if track.Duration>0 && seconds>track.Duration {seconds=track.Duration}
+                if !playback.waveStarted {waveRecord(playback.Track.waveIdentity)}
+                queueWaveFeedback(playback.waveToken,kind,playback.Track.waveIdentity,playback.Track.waveBatch,seconds)
+            }
 			resetPlayerLocked("Ожидание следующего заказа", true)
 			ok(nil)
 			return
