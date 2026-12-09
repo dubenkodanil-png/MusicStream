@@ -7,7 +7,6 @@ import (
  "fmt"
  "io"
  "net/http"
- "net/url"
  "os"
  "path/filepath"
  "regexp"
@@ -133,20 +132,8 @@ func recordOrderAlertLocked(id,q,user string){
  service:="Яндекс Музыка";if youtubeID(q)!=""{service="YouTube"}
  orderAlerts=append(orderAlerts,StreamAlert{ID:id,Title:q,User:user,Service:service,At:time.Now()})
  if len(orderAlerts)>20{orderAlerts=orderAlerts[len(orderAlerts)-20:]}
- // Fetch only metadata from the already supported services. The alert is
- // available immediately; late metadata can enrich it without delaying orders.
- token:=cfg.YandexToken
- go func(){
-  ctx,cancel:=context.WithTimeout(context.Background(),8*time.Second);defer cancel()
-  var t Track
-  if y:=youtubeID(q);y!=""{t=resolveYouTube(ctx,y)}else if token!=""{
-   var mt musicTrack
-   if m:=linkRE.FindStringSubmatch(q);m!=nil{var d struct{Result []musicTrack};if musicGet(ctx,"https://api.music.yandex.net/tracks/"+m[3],token,&d,false)==nil&&len(d.Result)>0{mt=d.Result[0]}}else{var d struct{Result struct{Tracks struct{Results []musicTrack}}};if musicGet(ctx,"https://api.music.yandex.net/search?"+url.Values{"text":{q},"type":{"track"},"page":{"0"}}.Encode(),token,&d,false)==nil{for _,candidate:=range d.Result.Tracks.Results{if candidate.Available&&candidate.Title!=""{mt=candidate;break}}}}
-   v:=libraryTrack(mt,nil);t=Track{MusicID:v.ID,Title:v.Title,Artist:v.Artist,CoverURL:v.Cover}
-  }
-  if t.Title==""{return};mu.Lock();defer mu.Unlock();for i:=range queue{if queue[i].ID==id&&queue[i].Status==statusWaiting{queue[i].ResolvedKey=resolvedTrackKey(t,q);queue[i].Display=orderDisplay(t.Artist,t.Title);save();break}};for i:=range orderAlerts{if orderAlerts[i].ID==id{orderAlerts[i].Title=t.Title;orderAlerts[i].Artist=t.Artist;orderAlerts[i].Cover=t.CoverURL;break}}
- }()
 }
+
 type StreamQueueItem struct{Title,User string}
 func widgetQueue(q []Order,limit int)[]StreamQueueItem{
  out:=[]StreamQueueItem{};for _,o:=range q{if o.Status!=statusWaiting||localOrder(o){continue};name:=o.Display;if name==""{name=o.Query};out=append(out,StreamQueueItem{name,o.User});if len(out)>=limit{break}};return out

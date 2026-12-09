@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+ "net/url"
 	"strings"
 	"time"
 )
@@ -20,14 +21,22 @@ func orderDisplay(artist, title string) string {
 
 // Metadata lookup is independent of audio resolution; no audio is downloaded here.
 func lookupOrderDisplay(ctx context.Context, query, token string) (string, error) {
-	if id:=youtubeID(query);id!="" { t:=resolveYouTube(ctx,id);return orderDisplay(t.Artist,t.Title),nil }
+ if !linkRE.MatchString(query)&&youtubeID(query)==""{return "",nil}
+ t,e:=lookupOrderTrack(ctx,query,token);return orderDisplay(t.Artist,t.Title),e
+}
+func lookupOrderTrack(ctx context.Context,query,token string)(Track,error){
+	if id:=youtubeID(query);id!="" {return resolveYouTube(ctx,id),nil}
 	m := linkRE.FindStringSubmatch(query)
 	if m == nil {
-		return "", nil
+		if token==""{return Track{},nil}
+ var d struct{Result struct{Tracks struct{Results []musicTrack}}}
+ if e:=musicGet(ctx,"https://api.music.yandex.net/search?"+url.Values{"text":{query},"type":{"track"},"page":{"0"}}.Encode(),token,&d,false);e!=nil{return Track{},e}
+ for _,t:=range d.Result.Tracks.Results{if t.Available&&strings.TrimSpace(t.Title)!=""{return metadataTrack(t),nil}}
+ return Track{},nil
 	}
 	var d struct{ Result []musicTrack }
 	if e := musicGet(ctx, "https://api.music.yandex.net/tracks/"+m[3], token, &d, false); e != nil {
-		return "", e
+		return Track{}, e
 	}
 	for _, t := range d.Result {
 		if string(t.ID) != m[3] || strings.TrimSpace(t.Title) == "" {
@@ -39,10 +48,11 @@ func lookupOrderDisplay(ctx context.Context, query, token string) (string, error
 				artists = append(artists, n)
 			}
 		}
-		return orderDisplay(strings.Join(artists, ", "), t.Title), nil
+		return Track{MusicID:string(t.ID),Title:t.Title,Artist:strings.Join(artists,", "),CoverURL:trackCover(t)},nil
 	}
-	return "", nil
+	return Track{}, nil
 }
+func metadataTrack(t musicTrack)Track{v:=libraryTrack(t,nil);return Track{MusicID:v.ID,Title:v.Title,Artist:v.Artist,CoverURL:v.Cover}}
 
 // A single background worker resolves existing and newly added URLs, including restored
 // queues. No network request is performed while holding mu. Failed lookups retry slowly.
@@ -61,7 +71,7 @@ func enrichOneOrder(retry map[string]time.Time, now time.Time) {
 	live := map[string]bool{}
 	var selected Order
 	for _, o := range queue {
-		if o.Display != "" || (!linkRE.MatchString(o.Query) && youtubeID(o.Query)=="") {
+		if o.Display != "" || (youtubeID(o.Query)=="" && token=="") || localOrder(o) {
 			continue
 		}
 		live[o.ID] = true
@@ -81,7 +91,8 @@ func enrichOneOrder(retry map[string]time.Time, now time.Time) {
 	retry[selected.ID] = now.Add(time.Minute)
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 	defer cancel()
-	display, e := lookupOrderDisplay(ctx, selected.Query, token)
+	t, e := lookupOrderTrack(ctx, selected.Query, token)
+ display:=orderDisplay(t.Artist,t.Title)
 	if e != nil || display == "" {
 		return
 	}
@@ -94,6 +105,8 @@ func enrichOneOrder(retry map[string]time.Time, now time.Time) {
 	for i := range queue {
 		if queue[i].ID == selected.ID && queue[i].Query == selected.Query && queue[i].Display == "" {
 			queue[i].Display = display
+            queue[i].ResolvedKey=resolvedTrackKey(t,selected.Query)
+            for j:=range orderAlerts{if orderAlerts[j].ID==selected.ID{orderAlerts[j].Title=t.Title;orderAlerts[j].Artist=t.Artist;orderAlerts[j].Cover=t.CoverURL;break}}
 			save()
 			break
 		}
