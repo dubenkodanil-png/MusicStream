@@ -325,7 +325,7 @@ func addLocked(id, q, u string) error {
 		return nil
 	}
  if e:=checkOrderSource(cfg.OrderSources,q);e!=nil{return e}
-	if len(queue) >= cfg.MaxQueue {
+	if countViewerOrders(queue) >= cfg.MaxQueue {
 		return fmt.Errorf("Очередь заполнена")
 	}
 	queue = append(queue, Order{ID: id, Query: q, User: u, Status: "Ожидает", Created: time.Now()})

@@ -19,6 +19,8 @@ const libraryPageSize=30
 var libraryIDRE=regexp.MustCompile(`^[0-9]{1,24}$`)
 func libraryID(s string)bool{return libraryIDRE.MatchString(s)}
 func localOrder(o Order)bool{return strings.HasPrefix(o.ID,"local-")}
+func countViewerOrders(q []Order)int{n:=0;for _,o:=range q{if !localOrder(o){n++}};return n}
+func countLocalOrders(q []Order)int{return len(q)-countViewerOrders(q)}
 func nextOrderIndex(q []Order)int{
  local:=-1
  for i,o:=range q {if o.Status!=statusWaiting{continue};if !localOrder(o){return i};if local<0{local=i}}
@@ -46,8 +48,9 @@ func libraryLikes(ctx context.Context,token string,force bool)(string,[]string,e
  var a struct{Result struct{Account struct{UID json.Number}}}
  if e:=libraryGet(ctx,libraryBase+"/account/status",token,&a,false);e!=nil{return "",nil,e}
  uid:=string(a.Result.Account.UID);if !libraryID(uid){return "",nil,errors.New("Не удалось определить аккаунт Яндекс Музыки")}
- var d struct{Result struct{Library struct{Tracks []struct{ID json.Number}}}}
+ var d struct{Result struct{Library *struct{Tracks []struct{ID json.Number}}}}
  if e:=libraryGet(ctx,libraryBase+"/users/"+uid+"/likes/tracks",token,&d,false);e!=nil{return "",nil,e}
+ if d.Result.Library==nil{return "",nil,errors.New("Яндекс не вернул библиотеку избранного")}
  ids:=[]string{};seen:=map[string]bool{}
  for _,t:=range d.Result.Library.Tracks{id:=string(t.ID);if libraryID(id)&&!seen[id]{ids=append(ids,id);seen[id]=true}}
  libraryCache.token=token;libraryCache.uid=uid;libraryCache.ids=ids;libraryCache.at=time.Now();return uid,ids,nil
@@ -62,7 +65,7 @@ func libraryDetails(ctx context.Context,token string,ids []string)([]musicTrack,
 func libraryQueueLocked(ids []string,front bool)(int,error){
  if updating{return 0,errors.New("Идёт обновление")}
  if cfg.YandexToken==""{return 0,errors.New("Войдите в Яндекс Музыку")}
- room:=cfg.MaxQueue-len(queue);if room<=0{return 0,errors.New("Очередь заполнена")}
+ room:=cfg.MaxQueue-countLocalOrders(queue);if room<=0{return 0,errors.New("Очередь заполнена")}
  if len(ids)>room{ids=ids[:room]}
  add:=[]Order{}
  for _,id:=range ids{if !libraryID(id){return 0,errors.New("Неверный ID трека")};add=append(add,Order{ID:"local-"+randomID(),Query:"yandex-track:"+id,User:"Стример",Status:statusWaiting,Created:time.Now()})}
