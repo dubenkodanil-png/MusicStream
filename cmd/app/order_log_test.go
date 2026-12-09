@@ -15,3 +15,5 @@ func TestOrderLog318Remove(t *testing.T){
  if len(queue)!=2||len(orderLog)!=1||orderLog[0].Refund!=refundPending||orderLog[0].RewardID!="reward"{t.Fatal(queue,orderLog)}
  if e:=removeOrdersLocked("",true);e!=nil||len(queue)!=1||queue[0].ID!="active"||orderLog[0].Refund!=refundNone{t.Fatal(e,queue,orderLog)}
 }
+
+func TestOrderLog318Fulfilled(t *testing.T){old:=refundHTTP;defer func(){refundHTTP=old}();o:=OrderLogEntry{OrderID:"order",RewardID:"reward",BroadcasterID:"123"};refundHTTP=func(ctx context.Context,method,u string,body io.Reader,h map[string]string,out any)error{if method!="GET"{t.Fatal("must not cancel fulfilled")};return json.Unmarshal([]byte(`{"data":[{"id":"order","status":"FULFILLED","broadcaster_id":"123","reward":{"id":"reward"}}]}`),out)};if e:=cancelRedemption(context.Background(),Config{},o);e==nil{t.Fatal("fulfilled must fail")}}

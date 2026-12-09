@@ -29,8 +29,8 @@ func logOrderLocked(o Order,event,reason string,refund bool){
  entry:=OrderLogEntry{ID:randomID(),OrderID:o.ID,User:o.User,Query:o.Query,Reason:reason,Event:event,RewardID:o.RewardID,BroadcasterID:o.BroadcasterID,Refund:refundNone,At:time.Now()}
  if refund&&viewerOrder(o){
   entry.Refund=refundPending
-  if entry.RewardID==""{entry.RewardID=cfg.RewardID}
-  if entry.BroadcasterID==""{entry.BroadcasterID=twitchUID}
+  // Legacy orders lack these identifiers. Resolve against the selected reward
+  // only at execution time, and persist the IDs only after confirmation.
   for _,x:=range orderLog{if x.OrderID==entry.OrderID&&x.Refund!=refundNone{return}}
  }
  // Keep outstanding cancellations even if the ordinary journal reaches its limit.

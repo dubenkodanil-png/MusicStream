@@ -335,9 +335,6 @@ func addOrderLocked(o Order) error {
 		return fmt.Errorf("Введите название или ссылку (до 300 символов)")
 	}
 	if strings.Contains(q, "://") && !linkRE.MatchString(q) && youtubeID(q)=="" { return fmt.Errorf("Нужна ссылка на трек Яндекс Музыки или видео YouTube") }
-	if seen[id] {
-		return nil
-	}
  if e:=checkOrderSource(cfg.OrderSources,q);e!=nil{return e}
  if blockedOrder(extraSettings(cfg.Extras),q,u){return errBlockedOrder}
 	if countViewerOrders(queue) >= cfg.MaxQueue {
