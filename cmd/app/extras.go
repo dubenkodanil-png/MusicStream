@@ -47,6 +47,7 @@ func blockedResolved(s ExtraSettings,t Track,q,user string)bool{
 type ListeningEntry struct{ Track Track; Query string; At time.Time }
 var listeningHistory []ListeningEntry
 const historyLimit=500
+func historyLastLocked()string{if len(listeningHistory)==0{return ""};return listeningHistory[0].At.Format(time.RFC3339Nano)}
 func historyPath()string{return filepath.Join(dir,"listening-history.json")}
 func loadListeningHistory(){
  if dir==""{return};b,e:=os.ReadFile(historyPath());if e!=nil||len(b)>4<<20{return}
@@ -99,7 +100,7 @@ func streamWidgetsData(w http.ResponseWriter,r *http.Request){
 }
 func extrasHandler(w http.ResponseWriter,r *http.Request){
  if r.Method!="POST"{http.Error(w,"POST required",405);return}
- var a struct{Action,Owner,ID string;Settings *ExtraSettings;Bars []int;Index int}
+ var a struct{Action,Owner,ID string;Settings *ExtraSettings;Bars []int;Index int;At time.Time}
  if json.NewDecoder(http.MaxBytesReader(w,r.Body,65536)).Decode(&a)!=nil{http.Error(w,"Bad JSON",400);return}
  fail:=func(e error){reply(w,map[string]any{"ok":false,"error":e.Error()})}
  mu.Lock();defer mu.Unlock()
@@ -111,7 +112,7 @@ func extrasHandler(w http.ResponseWriter,r *http.Request){
  case "clearHistory":
   old:=listeningHistory;listeningHistory=nil;if e:=saveListeningHistory();e!=nil{listeningHistory=old;fail(e);return}
  case "replay":
-  if a.Index<0||a.Index>=len(listeningHistory){fail(errors.New("Запись не найдена"));return};h:=listeningHistory[a.Index];if h.Track.MusicID!=""{if _,e:=libraryQueueLocked([]string{h.Track.MusicID},true);e!=nil{fail(e);return}}else if h.Query!=""{if e:=addLocked(randomID(),h.Query,"Стример");e!=nil{fail(e);return}}else{fail(errors.New("Нет ссылки на трек"));return}
+  i:=-1;for n,v:=range listeningHistory{if v.At.Equal(a.At){i=n;break}};if i<0{fail(errors.New("Запись не найдена. Обновите историю."));return};h:=listeningHistory[i];if h.Track.MusicID!=""{if _,e:=libraryQueueLocked([]string{h.Track.MusicID},true);e!=nil{fail(e);return}}else if h.Query!=""{if e:=addLocked(randomID(),h.Query,"Стример");e!=nil{fail(e);return}}else{fail(errors.New("Нет ссылки на трек"));return}
  case "spectrum":
   if playback.ID==""||a.ID!=playback.ID||a.Owner!=playback.Owner||playback.Track.Service=="YouTube"||len(a.Bars)!=32{fail(errors.New("Нет активного аудио"));return}
   for _,v:=range a.Bars{if v<0||v>255{fail(errors.New("Неверные данные"));return}}
@@ -122,17 +123,20 @@ func extrasHandler(w http.ResponseWriter,r *http.Request){
 }
 // Same-origin relay of only the already authorized, current MP3 URL.
 // No catalog access, DRM handling, alternate URLs, or credentials from the browser.
-var streamClient=&http.Client{CheckRedirect:func(r *http.Request,via []*http.Request)error{if len(via)>4||!allowedMusicURL(r.URL.String()){return errors.New("Недопустимый аудиоадрес")};return nil}}
+var streamClient=&http.Client{Transport:func()*http.Transport{t:=http.DefaultTransport.(*http.Transport).Clone();t.ResponseHeaderTimeout=15*time.Second;return t}(),CheckRedirect:func(r *http.Request,via []*http.Request)error{if len(via)>4||!allowedMusicURL(r.URL.String()){return errors.New("Недопустимый аудиоадрес")};return nil}}
 func audioStreamHandler(w http.ResponseWriter,r *http.Request){
  if r.Host!="127.0.0.1:"+port||(r.Method!="GET"&&r.Method!="HEAD"){http.Error(w,"Forbidden",403);return}
  mu.Lock();src:=playback.URL;valid:=playback.ID!=""&&r.URL.Query().Get("id")==playback.ID&&r.URL.Query().Get("owner")==playback.Owner&&playback.Track.Service!="YouTube";mu.Unlock()
  if !valid||!allowedMusicURL(src){http.Error(w,"Forbidden",403);return}
- req,e:=http.NewRequestWithContext(r.Context(),r.Method,src,nil);if e!=nil{http.Error(w,"Audio unavailable",502);return}
+ ctx,cancel:=context.WithTimeout(r.Context(),30*time.Minute);defer cancel()
+ req,e:=http.NewRequestWithContext(ctx,r.Method,src,nil);if e!=nil{http.Error(w,"Audio unavailable",502);return}
  if v:=r.Header.Get("Range");v!=""{req.Header.Set("Range",v)}
  req.Header.Set("User-Agent","MusicStream/"+version)
+ req.Header.Set("Accept-Encoding","identity")
  res,e:=streamClient.Do(req);if e!=nil{http.Error(w,"Audio unavailable",502);return};defer res.Body.Close()
  if res.StatusCode!=200&&res.StatusCode!=206&&res.StatusCode!=416{http.Error(w,fmt.Sprintf("Audio HTTP %d",res.StatusCode),502);return}
  w.Header().Set("Content-Type","audio/mpeg");w.Header().Set("Cache-Control","no-store");w.Header().Set("X-Content-Type-Options","nosniff")
  for _,h:=range []string{"Content-Length","Content-Range","Accept-Ranges"}{if v:=res.Header.Get(h);v!=""{w.Header().Set(h,v)}}
+ _ = http.NewResponseController(w).SetWriteDeadline(time.Time{})
  w.WriteHeader(res.StatusCode);if r.Method=="GET"{_,_=io.Copy(w,res.Body)}
 }
