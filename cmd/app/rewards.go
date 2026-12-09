@@ -111,6 +111,7 @@ func rewardsHandler(w http.ResponseWriter, r *http.Request) {
 	q := url.Values{"broadcaster_id": {uid}}
 	method := "GET"
 	var body string
+ autoPauseOnUpdate:=false
 	switch req.Action {
 	case "list":
 		q.Set("only_manageable_rewards", "true")
@@ -127,6 +128,7 @@ func rewardsHandler(w http.ResponseWriter, r *http.Request) {
   req.Reward.Prompt=orderSourcePrompt(c.OrderSources)
   if orderSourcesOff(c.OrderSources) {
    if req.Action=="create" {fail(fmt.Errorf("Включите хотя бы один источник перед созданием награды"));return}
+   autoPauseOnUpdate=!req.Reward.Paused
    req.Reward.Paused=true
   }
 		b, e := rewardBody(req.Reward, method == "PATCH")
@@ -163,7 +165,7 @@ func rewardsHandler(w http.ResponseWriter, r *http.Request) {
 			fail(fmt.Errorf("Аккаунт изменился, обновите список наград"))
 			return
 		}
-  if !orderSourcesOff(cfg.OrderSources) && cfg.SourceAutoPause==result[0].ID {cfg.SourceAutoPause=""}
+  if autoPauseOnUpdate {cfg.SourceAutoPause=result[0].ID} else if !orderSourcesOff(cfg.OrderSources) && cfg.SourceAutoPause==result[0].ID {cfg.SourceAutoPause=""}
 		cfg.RewardID = result[0].ID
 		cfg.Reward = result[0].Title
 		save()
