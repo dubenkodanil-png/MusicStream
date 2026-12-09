@@ -1,7 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
-<title>MusicStream — chat, sound and play</title>
-<rect x="8" y="8" width="240" height="240" rx="54" fill="#141126" stroke="#382c56" stroke-width="4"/>
-<path d="M56 59 H186 Q211 59 211 84 V146 Q211 169 188 169 H124 L85 205 V169 H68 Q45 169 45 146 V84 Q45 59 56 59Z" fill="#24183d" stroke="#a970ff" stroke-width="12" stroke-linejoin="round"/>
-<path d="M73 109 V131 M93 94 V146 M113 104 V136" fill="none" stroke="#ffd54a" stroke-width="11" stroke-linecap="round"/>
-<path d="M145 91 L187 120 L145 149 Q139 153 139 145 V95 Q139 87 145 91Z" fill="#ff435e"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256"><rect x="8" y="8" width="240" height="240" rx="54" fill="#141126" stroke="#382c56" stroke-width="4"/><path d="M56 59 H186 Q211 59 211 84 V146 Q211 169 188 169 H124 L85 205 V169 H68 Q45 169 45 146 V84 Q45 59 56 59Z" fill="#24183d" stroke="#a970ff" stroke-width="12" stroke-linejoin="round"/><path d="M73 109 V131 M93 94 V146 M113 104 V136" fill="none" stroke="#ffd54a" stroke-width="11" stroke-linecap="round"/><path d="M145 91 L187 120 L145 149 Q139 153 139 145 V95 Q139 87 145 91Z" fill="#ff435e"/></svg>

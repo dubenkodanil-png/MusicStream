@@ -28,6 +28,7 @@ const playerLease = 45 * time.Second
 type PlayerSession struct {
 	OBSClient, OBSGeneration, VideoID, OBSCommand string
 	OBSSeq int
+	OBSSeekSeq, OBSSeekPosition int
 	ID, Owner, URL string
 	Track          Track
 	Last           time.Time
@@ -207,6 +208,10 @@ func playerHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		playback.Last = time.Now()
+		if a.Event=="seek" {
+		 if playback.OBSClient==""||updating||!obsReadyLocked(time.Now())||track.Duration<=0||a.Position<0||a.Position>track.Duration {fail("Перемотка YouTube недоступна");return}
+		 playback.OBSSeekSeq++;playback.OBSSeekPosition=a.Position;ok(nil);return
+		}
 		if playback.OBSClient!="" && a.Event!="stop" && a.Event!="skip" {ok(nil);return}
 		switch a.Event {
 		case "playing":

@@ -23,7 +23,7 @@ import (
 	"time"
 )
 
-var version = "3.0.0"
+var version = "3.1.0"
 var embeddedTwitchClientID string
 
 const repo = "https://api.github.com/repos/dubenkodanil-png/YandexMusicStream/releases/latest"
@@ -40,6 +40,8 @@ var overlay string
 
 //go:embed icon.png
 var appIcon []byte
+//go:embed icon.svg
+var appSVG []byte
 var client = &http.Client{Timeout: 20 * time.Second}
 var mu sync.Mutex
 var cfg = Config{Reward: "Заказ музыки", Accent: "#facc15", AutoCheck: true, AutoInstall: true, MyWave: true, HidePaused: true, MaxQueue: 50, AudioVolume: 1}
@@ -216,8 +218,10 @@ func main() {
 	mux.HandleFunc("/api/rewards", guard(rewardsHandler))
 	mux.HandleFunc("/api/player", guard(playerHandler))
 	mux.HandleFunc("/api/yandex-auth", guard(yandexAuthHandler))
+	mux.HandleFunc("/icon.svg",func(w http.ResponseWriter,r *http.Request){w.Header().Set("Content-Type","image/svg+xml");w.Header().Set("Cache-Control","no-store");w.Write(appSVG)})
 	mux.HandleFunc("/icon.png", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "image/png")
+		w.Header().Set("Cache-Control", "no-store")
 		w.Write(appIcon)
 	})
 	go func() {
@@ -484,7 +488,7 @@ func overlayData(w http.ResponseWriter, r *http.Request) {
 		t = Track{}
 	}
 	if r.URL.Query().Get("test") == "1" {
-		t = Track{Title: "Проверка виджета", Artist: "MusicStream · тест OBS", Requester: "viewer_test", Playing: true}
+		t = Track{Title: "Проверка виджета", Artist: "MusicStream · тест OBS", Requester: "viewer_test", Playing: true, Position:83, Duration:214}
 	}
 	reply(w, map[string]any{"track": t, "accent": cfg.Accent, "style": overlaySettingsLocked()})
 }

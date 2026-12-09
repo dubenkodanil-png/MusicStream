@@ -28,6 +28,7 @@ var foregroundWindow = u32.NewProc("SetForegroundWindow")
 var postMessage = u32.NewProc("PostMessageW")
 var trayIcon trayNotifyData
 var taskbarCreated uintptr
+var brandedPanel uintptr
 
 func wstr(s string) *uint16 { p, _ := syscall.UTF16PtrFromString(s); return p }
 
@@ -184,6 +185,7 @@ func trayProc(h, msg, w, l uintptr) uintptr {
 	case 0x113: // Native minimize: hide the panel, while keeping playback and the server alive.
 		if trayAvailable() {
 			if p := panelWindow(); p != 0 {
+				if trayIcon.Icon!=0 && p!=brandedPanel { brandedPanel=p;postMessage.Call(p,0x80,0,trayIcon.Icon);postMessage.Call(p,0x80,1,trayIcon.Icon) }
 				visible, _, _ := u32.NewProc("IsWindowVisible").Call(p)
 				minimized, _, _ := u32.NewProc("IsIconic").Call(p)
 				if visible != 0 && minimized != 0 {
