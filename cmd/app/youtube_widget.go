@@ -3,18 +3,17 @@ import ("fmt";"encoding/json")
 
 type YouTubeWidgetSettings struct {
  ProgressSettings
- WidgetAppearance
  Volume int
  Accent,Background,TitleColor,ArtistColor,RequesterColor string
  Opacity,Radius,TitleSize,ArtistSize,RequesterSize,Padding,Gap,AccentWidth,Margin int
  Position,Align,Font,CaptionMode,CaptionLang string
  ShowTitle,ShowArtist,ShowRequester,ShowSource,BoldTitle bool
 }
-func defaultYouTubeWidget()YouTubeWidgetSettings{return YouTubeWidgetSettings{ProgressSettings:defaultProgress("#ff3030"),WidgetAppearance:defaultAppearance(),Volume:100,Accent:"#ff3030",Background:"#111218",TitleColor:"#ffffff",ArtistColor:"#d4d4d8",RequesterColor:"#d4d4d8",Opacity:94,Radius:0,TitleSize:18,ArtistSize:14,RequesterSize:14,Padding:8,Gap:4,AccentWidth:4,Margin:0,Position:"bottom",Align:"left",Font:"Arial",CaptionMode:"default",CaptionLang:"auto",ShowTitle:true,ShowRequester:true,ShowSource:true,BoldTitle:true}}
+func defaultYouTubeWidget()YouTubeWidgetSettings{return YouTubeWidgetSettings{ProgressSettings:defaultProgress("#ff3030"),Volume:100,Accent:"#ff3030",Background:"#111218",TitleColor:"#ffffff",ArtistColor:"#d4d4d8",RequesterColor:"#d4d4d8",Opacity:94,Radius:0,TitleSize:18,ArtistSize:14,RequesterSize:14,Padding:8,Gap:4,AccentWidth:4,Margin:0,Position:"bottom",Align:"left",Font:"Arial",CaptionMode:"default",CaptionLang:"auto",ShowTitle:true,ShowRequester:true,ShowSource:true,BoldTitle:true}}
 // Legacy widget configurations have no Volume field. A saved zero is valid.
-func(s *YouTubeWidgetSettings)UnmarshalJSON(data []byte)error{type plain YouTubeWidgetSettings;v:=plain{ProgressSettings:defaultProgress("#ff3030"),WidgetAppearance:defaultAppearance(),Volume:100};if e:=json.Unmarshal(data,&v);e!=nil{return e};*s=YouTubeWidgetSettings(v);return nil}
+func(s *YouTubeWidgetSettings)UnmarshalJSON(data []byte)error{type plain YouTubeWidgetSettings;v:=plain{ProgressSettings:defaultProgress("#ff3030"),Volume:100};if e:=json.Unmarshal(data,&v);e!=nil{return e};*s=YouTubeWidgetSettings(v);return nil}
 func validYouTubeWidget(s YouTubeWidgetSettings)bool{
- if !validAppearance(s.WidgetAppearance)||!validProgress(s.ProgressSettings){return false}
+ if !validProgress(s.ProgressSettings){return false}
  for _,c:=range []string{s.Accent,s.Background,s.TitleColor,s.ArtistColor,s.RequesterColor}{if !overlayHex.MatchString(c){return false}}
  for _,r:=range [][3]int{{s.Volume,0,100},{s.Opacity,0,100},{s.Radius,0,40},{s.TitleSize,12,40},{s.ArtistSize,10,28},{s.RequesterSize,10,28},{s.Padding,0,20},{s.Gap,0,12},{s.AccentWidth,0,12},{s.Margin,0,12}}{if r[0]<r[1]||r[0]>r[2]{return false}}
  one:=func(v string,opts ...string)bool{for _,o:=range opts{if v==o{return true}};return false}
