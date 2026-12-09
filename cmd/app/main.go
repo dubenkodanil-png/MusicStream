@@ -23,7 +23,7 @@ import (
 	"time"
 )
 
-var version = "3.1.4"
+var version = "3.2.0"
 var embeddedTwitchClientID string
 
 const repo = "https://api.github.com/repos/dubenkodanil-png/YandexMusicStream/releases/latest"
@@ -210,6 +210,7 @@ func main() {
 		}
 		html(w, overlay)
 	})
+	mux.HandleFunc("/widget-designer.js", widgetDesignerScript)
 	mux.HandleFunc("/api/overlay", overlayData)
 	mux.HandleFunc("/youtube-player", obsPlayerPage)
 	mux.HandleFunc("/api/youtube-obs", obsPlayerAPI)
