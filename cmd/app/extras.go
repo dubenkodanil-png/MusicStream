@@ -37,12 +37,73 @@ func blockMatch(list,value string)bool{
  return false
 }
 func blockedOrder(s ExtraSettings,q,user string)bool{
- return (user!="Стример"&&blockMatch(s.BlockUsers,user))||blockMatch(s.BlockTracks,q)
+ return (user!="Стример"&&blockMatch(s.BlockUsers,user))||blockMatch(s.BlockTracks,q)||blockedTrackKey(s.BlockTracks,orderTrackKey(q))
 }
 func blockedResolved(s ExtraSettings,t Track,q,user string)bool{
- if blockedOrder(s,q,user)||blockMatch(s.BlockTracks,t.Title)||blockMatch(s.BlockTracks,t.Artist+" — "+t.Title)||blockMatch(s.BlockTracks,t.MusicID)||blockMatch(s.BlockArtists,t.Artist){return true}
+ if blockedOrder(s,q,user)||blockedTrackKey(s.BlockTracks,resolvedTrackKey(t,q))||blockMatch(s.BlockTracks,t.Title)||blockMatch(s.BlockTracks,t.Artist+" — "+t.Title)||blockMatch(s.BlockTracks,t.MusicID)||blockMatch(s.BlockArtists,t.Artist){return true}
  for _,a:=range strings.Split(t.Artist,","){if blockMatch(s.BlockArtists,a){return true}}
  return false
+}
+// Canonical keys distinguish services and keep the case-sensitive YouTube ID.
+func orderTrackKey(q string)string{
+ q=strings.TrimSpace(q)
+ if y:=youtubeID(q);y!=""{return "youtube-id:"+y}
+ if m:=linkRE.FindStringSubmatch(q);m!=nil{return "yandex-track:"+m[3]}
+ if id:=strings.TrimPrefix(q,"yandex-track:");id!=q&&libraryID(id){return q}
+ return ""
+}
+func resolvedTrackKey(t Track,q string)string{
+ if t.MusicID!=""&&libraryID(t.MusicID){return "yandex-track:"+t.MusicID}
+ return orderTrackKey(q)
+}
+func blockedTrackKey(list,key string)bool{
+ if key==""{return false}
+ for _,line:=range strings.Split(list,"\n"){line=strings.TrimSpace(line);if line==key||orderTrackKey(line)==key{return true}}
+ return false
+}
+func blockedQueued(s ExtraSettings,o Order)bool{
+ return blockedOrder(s,o.Query,o.User)||blockedTrackKey(s.BlockTracks,o.ResolvedKey)||blockMatch(s.BlockTracks,o.Display)
+}
+func appendBanLine(list,value string,exact bool)string{
+ value=strings.TrimSpace(value);if value==""{return list}
+ if exact {for _,line:=range strings.Split(list,"\n"){if strings.TrimSpace(line)==value{return list}}}else if blockMatch(list,value){return list}
+ if strings.TrimSpace(list)==""{return value}
+ return strings.TrimRight(list,"\r\n")+"\n"+value
+}
+// Only queued, non-active orders are removed. A currently playing track is
+// allowed to finish, while a resolving track is checked again before playback.
+func banFromQueue(s ExtraSettings,q []Order,id,kind,active string,current Track)(ExtraSettings,[]Order,[]string,error){
+ var selected Order;found:=false
+ for _,o:=range q{if o.ID==id{selected=o;found=true;break}}
+ if !found{return s,nil,nil,errors.New("Заказ уже отсутствует в очереди")}
+ added:=[]string{}
+ switch kind{
+ case "banUser":
+  if selected.User==""||selected.User=="Стример"||localOrder(selected){return s,nil,nil,errors.New("Нельзя заблокировать стримера")}
+  v:=strings.TrimSpace(selected.User);s.BlockUsers=appendBanLine(s.BlockUsers,v,false);added=append(added,v)
+ case "banTrack":
+  key:=selected.ResolvedKey;if key==""{key=orderTrackKey(selected.Query)}
+  if id==active&&current.Title!=""{if k:=resolvedTrackKey(current,selected.Query);k!=""{key=k}}
+  if key!=""{s.BlockTracks=appendBanLine(s.BlockTracks,key,true);added=append(added,key)}
+  // Free-text requests without a stable ID need their exact original query.
+  // Keep the text alias even if metadata supplied an ID, so a repeated query
+  // is rejected before resolving it again. URLs are covered by canonical keys.
+  if orderTrackKey(selected.Query)==""||key==""{
+   v:=strings.TrimSpace(selected.Query);s.BlockTracks=appendBanLine(s.BlockTracks,v,false);added=append(added,v)
+  }
+  if len(added)==0{return s,nil,nil,errors.New("Нет идентификатора трека")}
+ default:return s,nil,nil,errors.New("Неизвестный вид блокировки")
+ }
+ if err:=validateExtras(s);err!=nil{return s,nil,nil,err}
+ kept:=make([]Order,0,len(q))
+ for _,o:=range q{
+  matches:=false
+  if kind=="banUser"{matches=o.User!="Стример"&&blockMatch(selected.User,o.User)}else{
+   for _,v:=range added{if v==o.ResolvedKey||blockedTrackKey(v,orderTrackKey(o.Query))||blockMatch(v,o.Query)||blockMatch(v,o.Display){matches=true;break}}
+  }
+  if o.ID==active||o.Status==statusPlaying||o.Status==statusResolving||o.Status==statusSending||(!matches&&o.ID!=id){kept=append(kept,o)}
+ }
+ return s,kept,added,nil
 }
 type ListeningEntry struct{ Track Track; Query string; At time.Time }
 var listeningHistory []ListeningEntry
@@ -80,10 +141,10 @@ func recordOrderAlertLocked(id,q,user string){
   var t Track
   if y:=youtubeID(q);y!=""{t=resolveYouTube(ctx,y)}else if token!=""{
    var mt musicTrack
-   if m:=linkRE.FindStringSubmatch(q);m!=nil{var d struct{Result []musicTrack};if musicGet(ctx,"https://api.music.yandex.net/tracks/"+m[3],token,&d,false)==nil&&len(d.Result)>0{mt=d.Result[0]}}else{var d struct{Result struct{Tracks struct{Results []musicTrack}}};if musicGet(ctx,"https://api.music.yandex.net/search?"+url.Values{"text":{q},"type":{"track"},"page":{"0"}}.Encode(),token,&d,false)==nil&&len(d.Result.Tracks.Results)>0{mt=d.Result.Tracks.Results[0]}}
-   v:=libraryTrack(mt,nil);t=Track{Title:v.Title,Artist:v.Artist,CoverURL:v.Cover}
+   if m:=linkRE.FindStringSubmatch(q);m!=nil{var d struct{Result []musicTrack};if musicGet(ctx,"https://api.music.yandex.net/tracks/"+m[3],token,&d,false)==nil&&len(d.Result)>0{mt=d.Result[0]}}else{var d struct{Result struct{Tracks struct{Results []musicTrack}}};if musicGet(ctx,"https://api.music.yandex.net/search?"+url.Values{"text":{q},"type":{"track"},"page":{"0"}}.Encode(),token,&d,false)==nil{for _,candidate:=range d.Result.Tracks.Results{if candidate.Available&&candidate.Title!=""{mt=candidate;break}}}}
+   v:=libraryTrack(mt,nil);t=Track{MusicID:v.ID,Title:v.Title,Artist:v.Artist,CoverURL:v.Cover}
   }
-  if t.Title==""{return};mu.Lock();defer mu.Unlock();for i:=range orderAlerts{if orderAlerts[i].ID==id{orderAlerts[i].Title=t.Title;orderAlerts[i].Artist=t.Artist;orderAlerts[i].Cover=t.CoverURL;break}}
+  if t.Title==""{return};mu.Lock();defer mu.Unlock();for i:=range queue{if queue[i].ID==id&&queue[i].Status==statusWaiting{queue[i].ResolvedKey=resolvedTrackKey(t,q);queue[i].Display=orderDisplay(t.Artist,t.Title);save();break}};for i:=range orderAlerts{if orderAlerts[i].ID==id{orderAlerts[i].Title=t.Title;orderAlerts[i].Artist=t.Artist;orderAlerts[i].Cover=t.CoverURL;break}}
  }()
 }
 type StreamQueueItem struct{Title,User string}
@@ -107,6 +168,12 @@ func extrasHandler(w http.ResponseWriter,r *http.Request){
  switch a.Action{
  case "settings":
   if a.Settings==nil{fail(errors.New("Нет настроек"));return};if e:=validateExtras(*a.Settings);e!=nil{fail(e);return};old:=cfg.Extras;cfg.Extras=a.Settings;if e:=saveChecked();e!=nil{cfg.Extras=old;fail(e);return}
+ case "banTrack","banUser":
+  oldSettings,oldQueue:=cfg.Extras,queue
+  s,kept,added,err:=banFromQueue(extraSettings(cfg.Extras),queue,a.ID,a.Action,playback.ID,playback.Track);if err!=nil{fail(err);return}
+  cfg.Extras=&s;queue=kept
+  if err=saveChecked();err!=nil{cfg.Extras=oldSettings;queue=oldQueue;fail(err);return}
+  reply(w,map[string]any{"ok":true,"removed":len(oldQueue)-len(kept),"added":added});return
  case "history":
   reply(w,map[string]any{"ok":true,"history":listeningHistory});return
  case "clearHistory":

@@ -193,6 +193,7 @@ func playerHandler(w http.ResponseWriter, r *http.Request) {
 		for i := range queue {
 			if queue[i].ID == o.ID {
 				queue[i].Display = orderDisplay(t.Artist, t.Title)
+                queue[i].ResolvedKey=resolvedTrackKey(t,o.Query)
 				queue[i].Status = statusPlaying
 				break
 			}

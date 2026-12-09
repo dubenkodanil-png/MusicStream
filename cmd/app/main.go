@@ -23,7 +23,7 @@ import (
 	"time"
 )
 
-var version = "3.1.6"
+var version = "3.1.7"
 var embeddedTwitchClientID string
 
 const repo = "https://api.github.com/repos/dubenkodanil-png/YandexMusicStream/releases/latest"
@@ -90,6 +90,7 @@ type Track struct {
 	Position, Duration           int
 }
 type Order struct {
+ ResolvedKey string `json:",omitempty"`
 	ID, Query, User, Status string
 	Display                 string `json:",omitempty"`
 	Created                 time.Time
@@ -443,6 +444,7 @@ func action(w http.ResponseWriter, r *http.Request) {
 					queue[i], queue[i-1] = queue[i-1], queue[i]
 				}
 			case "open":
+                if blockedQueued(extraSettings(cfg.Extras),o){e=errBlockedOrder;break}
 				if o.Status == statusSending || o.ID == playback.ID {
 					e = fmt.Errorf("Трек уже загружается или воспроизводится")
 				} else {
