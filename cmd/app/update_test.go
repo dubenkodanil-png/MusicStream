@@ -93,3 +93,11 @@ func TestAutoInstallMigration(t *testing.T) {
 		t.Fatal("opt out")
 	}
 }
+
+func TestOneClickUpdate311(t *testing.T) {
+ if !strings.Contains(ui, `id="install" disabled>Обновить</button>`) {t.Fatal("update button label")}
+ i:=strings.Index(ui,"$('install').onclick="); j:=strings.Index(ui,"$('clearQueue').onclick=")
+ if i<0||j<=i{t.Fatal("update handler missing")}
+ handler:=ui[i:j]
+ if strings.Contains(handler,"confirm(")||!strings.Contains(handler,"await act('install')")||!strings.Contains(handler,"updateRequested=true"){t.Fatal("update must start directly and block repeated clicks")}
+}
