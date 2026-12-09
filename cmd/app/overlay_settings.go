@@ -7,7 +7,6 @@ import (
 )
 
 type OverlaySettings struct {
- Layout WidgetLayout
 	ProgressSettings
  WidgetExtras
  YandexExtras
@@ -23,7 +22,7 @@ func defaultOverlay() OverlaySettings {
 }
 func(v *OverlaySettings)UnmarshalJSON(data []byte)error{type plain OverlaySettings;s:=plain{ProgressSettings:defaultProgress("#facc15"),WidgetExtras:defaultWidgetExtras(),YandexExtras:defaultYandexExtras()};if e:=json.Unmarshal(data,&s);e!=nil{return e};*v=OverlaySettings(s);return nil}
 func validOverlay(v OverlaySettings) bool {
-	return validWidgetLayout(v.Layout,false)&&validWidgetExtras(v.WidgetExtras)&&validYandexExtras(v.YandexExtras)&&validProgress(v.ProgressSettings) && overlayHex.MatchString(v.Accent) && overlayHex.MatchString(v.Background) && overlayHex.MatchString(v.TitleColor) && overlayHex.MatchString(v.SecondaryColor) && v.Opacity >= 0 && v.Opacity <= 100 && v.Radius >= 0 && v.Radius <= 40 && v.TitleSize >= 12 && v.TitleSize <= 44 && v.SecondarySize >= 10 && v.SecondarySize <= 28 && v.CoverSize >= 32 && v.CoverSize <= 110
+	return validWidgetExtras(v.WidgetExtras)&&validYandexExtras(v.YandexExtras)&&validProgress(v.ProgressSettings) && overlayHex.MatchString(v.Accent) && overlayHex.MatchString(v.Background) && overlayHex.MatchString(v.TitleColor) && overlayHex.MatchString(v.SecondaryColor) && v.Opacity >= 0 && v.Opacity <= 100 && v.Radius >= 0 && v.Radius <= 40 && v.TitleSize >= 12 && v.TitleSize <= 44 && v.SecondarySize >= 10 && v.SecondarySize <= 28 && v.CoverSize >= 32 && v.CoverSize <= 110
 }
 func overlaySettingsLocked() OverlaySettings {
 	if cfg.Overlay != nil && validOverlay(*cfg.Overlay) {
