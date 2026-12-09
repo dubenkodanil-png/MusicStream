@@ -133,13 +133,7 @@ func playerHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var o Order
-		for i := range queue {
-			if queue[i].Status == statusWaiting {
-				queue[i].Status = statusResolving
-				o = queue[i]
-				break
-			}
-		}
+        if i:=nextOrderIndex(queue);i>=0 {queue[i].Status=statusResolving;o=queue[i]}
 		wave := o.ID == ""
 		if !wave && youtubeID(o.Query)!="" && cfg.YouTubeOBS && !obsReadyLocked(time.Now()) { for i:=range queue {if queue[i].ID==o.ID {queue[i].Status=statusWaiting;break}};mu.Unlock();ok(map[string]any{"empty":true,"obsWaiting":true});return }
         ytID:=youtubeID(o.Query)
@@ -430,7 +424,9 @@ func resolveAudio(ctx context.Context, q, token string) (string, Track, error) {
 	if token == "" {
 		return "", Track{}, errors.New("Нет авторизации Яндекс Музыки")
 	}
-	if m := linkRE.FindStringSubmatch(q); m != nil {
+	if id:=strings.TrimPrefix(q,"yandex-track:"); strings.HasPrefix(q,"yandex-track:") && libraryID(id) {
+ var d struct{Result []musicTrack};if e:=musicGet(ctx,"https://api.music.yandex.net/tracks/"+id,token,&d,false);e!=nil{return "",Track{},e};if len(d.Result)>0{t=d.Result[0]}
+ } else if m := linkRE.FindStringSubmatch(q); m != nil {
 		var d struct{ Result []musicTrack }
 		if e := musicGet(ctx, "https://api.music.yandex.net/tracks/"+m[3], token, &d, false); e != nil {
 			return "", Track{}, e
@@ -500,5 +496,5 @@ func resolveMusicTrack(ctx context.Context, t musicTrack, token string) (string,
 	for _, a := range t.Artists {
 		names = append(names, a.Name)
 	}
-	return src, Track{Title: t.Title, Artist: strings.Join(names, ", "), Duration: t.DurationMs / 1000, CoverURL: trackCover(t)}, nil
+	return src, Track{MusicID:string(t.ID), Title: t.Title, Artist: strings.Join(names, ", "), Duration: t.DurationMs / 1000, CoverURL: trackCover(t)}, nil
 }

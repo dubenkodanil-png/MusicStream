@@ -23,7 +23,7 @@ import (
 	"time"
 )
 
-var version = "3.1.4"
+var version = "3.1.5"
 var embeddedTwitchClientID string
 
 const repo = "https://api.github.com/repos/dubenkodanil-png/YandexMusicStream/releases/latest"
@@ -78,6 +78,7 @@ type Config struct {
 	MaxQueue                                                                           int
 }
 type Track struct {
+ MusicID string `json:",omitempty"`
  waveIdentity waveIdentity
  waveBatch string
  Service string `json:",omitempty"`
@@ -221,6 +222,7 @@ func main() {
 	mux.HandleFunc("/api/action", guard(action))
 	mux.HandleFunc("/api/rewards", guard(rewardsHandler))
 	mux.HandleFunc("/api/player", guard(playerHandler))
+ mux.HandleFunc("/api/library",guard(libraryHandler))
 	mux.HandleFunc("/api/yandex-auth", guard(yandexAuthHandler))
 	mux.HandleFunc("/icon.svg",func(w http.ResponseWriter,r *http.Request){w.Header().Set("Content-Type","image/svg+xml");w.Header().Set("Cache-Control","no-store");w.Write(appSVG)})
 	mux.HandleFunc("/icon.png", func(w http.ResponseWriter, r *http.Request) {
@@ -311,7 +313,7 @@ func state(w http.ResponseWriter, r *http.Request) {
 		cancelYandexLocked()
 		yandexAuthStatus = "Сеанс входа истёк. Начните заново."
 	}
-	reply(w, map[string]any{"musicAuthorized": cfg.YandexToken != "", "yandexAuthStatus": yandexAuthStatus, "yandexAuthCode": yandexAuthCode, "yandexAuthLink": yandexAuthLink, "yandexLogin": cfg.YandexLogin, "playerID": playback.ID, "obsReady":obsReadyLocked(time.Now()), "obsPlayback":playback.OBSClient!="", "manualUpdateAllowed":manualUpdateAllowedLocked(), "playerWave": playback.Wave, "twitchConfigured": cfg.ClientID != "", "config": c, "queue": queue, "track": track, "mediaStatus": mediaStatus, "twitchStatus": twitchStatus, "updateStatus": updateStatus, "version": version, "available": release.Tag, "updating": updating, "startupCheckPending": startupCheckPending, "trayAvailable": trayAvailable(), "connected": twitchUID != "", "twitchLogin": twitchLogin})
+	reply(w, map[string]any{"musicAuthorized": cfg.YandexToken != "", "libraryAccount":yandexAuthGeneration, "yandexAuthStatus": yandexAuthStatus, "yandexAuthCode": yandexAuthCode, "yandexAuthLink": yandexAuthLink, "yandexLogin": cfg.YandexLogin, "playerID": playback.ID, "obsReady":obsReadyLocked(time.Now()), "obsPlayback":playback.OBSClient!="", "manualUpdateAllowed":manualUpdateAllowedLocked(), "playerWave": playback.Wave, "twitchConfigured": cfg.ClientID != "", "config": c, "queue": queue, "track": track, "mediaStatus": mediaStatus, "twitchStatus": twitchStatus, "updateStatus": updateStatus, "version": version, "available": release.Tag, "updating": updating, "startupCheckPending": startupCheckPending, "trayAvailable": trayAvailable(), "connected": twitchUID != "", "twitchLogin": twitchLogin})
 }
 func addLocked(id, q, u string) error {
 	q = strings.TrimSpace(q)
