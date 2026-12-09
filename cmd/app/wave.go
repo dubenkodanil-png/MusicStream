@@ -124,6 +124,7 @@ func resolveWave(ctx context.Context, token string) (string, Track, error) {
  if e:=waitWaveFeedback(ctx); e!=nil{return "",Track{},e}
  var lastErr error
  recent:=waveRecent()
+ mu.Lock(); restrictions:=extraSettings(cfg.Extras);mu.Unlock()
  // Bounded retries: never play a recent repeat just because the station
  // returned no fresh tracks. No fabricated skip/finish feedback.
  for batches,attempts:=0,0; batches<6 && attempts<12; {
@@ -146,7 +147,7 @@ func resolveWave(ctx context.Context, token string) (string, Track, error) {
   }
   c:=wavePending[0]; wavePending=wavePending[1:]; waveCursor=string(c.Track.ID); attempts++
   src,tr,e:=resolveMusicTrack(ctx,c.Track,token)
-  if e==nil { tr.waveIdentity=waveKey(c.Track); tr.waveBatch=c.Batch; return src,tr,nil }
+  if e==nil { if blockedResolved(restrictions,tr,"",""){continue}; tr.waveIdentity=waveKey(c.Track); tr.waveBatch=c.Batch; return src,tr,nil }
   lastErr=e
  }
  if lastErr!=nil{return "",Track{},lastErr}

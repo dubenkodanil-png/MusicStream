@@ -314,7 +314,7 @@ func eventSocket(ctx context.Context, gen int, c Config, uid, login string, set 
 			if gen == twitchGeneration {
 				if e := addLocked(v.ID, v.Input, v.User); e != nil {
 					twitchStatus = "Заказ не принят: " + e.Error()
-                    refund=e==errYandexOrdersOff || e==errYouTubeOrdersOff
+                    refund=e==errYandexOrdersOff || e==errYouTubeOrdersOff || e==errBlockedOrder
 				}
 			}
             refundConfig:=cfg
@@ -323,7 +323,7 @@ func eventSocket(ctx context.Context, gen int, c Config, uid, login string, set 
                 e:=refundDisabledOrder(ctx,refundConfig,uid,v.Reward.ID,v.ID)
                 mu.Lock()
                 if gen==twitchGeneration {
-                    if e!=nil {twitchStatus="Источник отключён; автоматический возврат баллов не удался: "+e.Error()} else {twitchStatus="Источник отключён; баллы возвращены"}
+                    if e!=nil {twitchStatus="Заказ отклонён; автоматический возврат баллов не удался: "+e.Error()} else {twitchStatus="Заказ отклонён; баллы возвращены"}
                 }
                 mu.Unlock()
             }

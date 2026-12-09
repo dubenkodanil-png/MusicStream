@@ -23,7 +23,7 @@ import (
 	"time"
 )
 
-var version = "3.1.5"
+var version = "3.1.6"
 var embeddedTwitchClientID string
 
 const repo = "https://api.github.com/repos/dubenkodanil-png/YandexMusicStream/releases/latest"
@@ -65,6 +65,7 @@ var lastCheck time.Time
 var port = "17843"
 
 type Config struct {
+ Extras *ExtraSettings `json:",omitempty"`
  OrderSources *OrderSourceSettings `json:",omitempty"`
  SourceAutoPause string `json:",omitempty"`
 	YouTubeWidget *YouTubeWidgetSettings `json:",omitempty"`
@@ -175,6 +176,7 @@ func main() {
 	dir = musicDataDir(base)
 	os.MkdirAll(dir, 0700)
 	load()
+ loadListeningHistory()
 	startupCheckPending = cfg.AutoCheck
 	if startupCheckPending {
 		updateStatus = "Проверка обновлений при запуске…"
@@ -223,6 +225,10 @@ func main() {
 	mux.HandleFunc("/api/rewards", guard(rewardsHandler))
 	mux.HandleFunc("/api/player", guard(playerHandler))
  mux.HandleFunc("/api/library",guard(libraryHandler))
+ mux.HandleFunc("/api/extras",guard(extrasHandler))
+ mux.HandleFunc("/api/stream-widgets",streamWidgetsData)
+ mux.HandleFunc("/stream-widget",streamWidgetPage)
+ mux.HandleFunc("/audio-stream",audioStreamHandler)
 	mux.HandleFunc("/api/yandex-auth", guard(yandexAuthHandler))
 	mux.HandleFunc("/icon.svg",func(w http.ResponseWriter,r *http.Request){w.Header().Set("Content-Type","image/svg+xml");w.Header().Set("Cache-Control","no-store");w.Write(appSVG)})
 	mux.HandleFunc("/icon.png", func(w http.ResponseWriter, r *http.Request) {
@@ -325,11 +331,13 @@ func addLocked(id, q, u string) error {
 		return nil
 	}
  if e:=checkOrderSource(cfg.OrderSources,q);e!=nil{return e}
+ if blockedOrder(extraSettings(cfg.Extras),q,u){return errBlockedOrder}
 	if countViewerOrders(queue) >= cfg.MaxQueue {
 		return fmt.Errorf("Очередь заполнена")
 	}
 	queue = append(queue, Order{ID: id, Query: q, User: u, Status: "Ожидает", Created: time.Now()})
 	seen[id] = true
+ if u!="Стример" {recordOrderAlertLocked(id,q,u)}
 	save()
 	return nil
 }
@@ -360,6 +368,7 @@ func action(w http.ResponseWriter, r *http.Request) {
 		c.Overlay, c.Accent, c.HidePaused = cfg.Overlay, cfg.Accent, cfg.HidePaused
 		c.YouTubeWidget=cfg.YouTubeWidget
  c.OrderSources,c.SourceAutoPause=cfg.OrderSources,cfg.SourceAutoPause
+ c.Extras=cfg.Extras
 		c.ClientID = cfg.ClientID
 		c.Reward = strings.TrimSpace(c.Reward)
 		c.RewardID = strings.TrimSpace(c.RewardID)

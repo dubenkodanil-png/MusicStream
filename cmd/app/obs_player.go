@@ -48,7 +48,7 @@ func obsPlayerAPI(w http.ResponseWriter,r *http.Request){
  playback.Last=now
  switch a.Event{
  case "playing":
-  track.Playing=true;playback.Paused=false;mediaStatus="YouTube · OBS · воспроизведение"
+  track.Playing=true;recordListeningLocked();playback.Paused=false;mediaStatus="YouTube · OBS · воспроизведение"
  case "pause":
   track.Playing=false;playback.Paused=true;mediaStatus="YouTube · OBS · пауза"
  case "waiting":

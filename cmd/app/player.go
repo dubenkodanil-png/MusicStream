@@ -35,6 +35,7 @@ type PlayerSession struct {
 	Wave           bool
  waveToken string
  waveStarted bool
+ historyRecorded bool
 	Paused bool
 }
 
@@ -174,6 +175,9 @@ func playerHandler(w http.ResponseWriter, r *http.Request) {
 			fail(e.Error())
 			return
 		}
+        if blockedResolved(extraSettings(cfg.Extras),t,o.Query,o.User) {
+            resetPlayerLocked("Ошибка: трек в чёрном списке",false);fail(errBlockedOrder.Error());return
+        }
 		// The synthetic wave order has no query or user. Manual streamer orders are not Twitch requests.
 		if o.Query != "" && o.User != "Стример" {
 			t.Requester = o.User
@@ -214,6 +218,7 @@ func playerHandler(w http.ResponseWriter, r *http.Request) {
 			if updating {fail("Идёт обновление");return}
 			playback.Paused = false
 			track.Playing = true
+            recordListeningLocked()
 			mediaStatus = "Встроенный плеер · воспроизведение"
 			if playback.Wave {
 				mediaStatus = "Моя волна · воспроизведение"
