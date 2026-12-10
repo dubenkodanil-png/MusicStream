@@ -72,7 +72,7 @@ func enrichOneOrder(retry map[string]time.Time, now time.Time) {
 	live := map[string]bool{}
 	var selected Order
 	for _, o := range queue {
-		if o.Display != "" || (youtubeID(o.Query)=="" && token=="") {
+		if (o.Display!=""&&!strings.HasPrefix(o.Display,"Трек #")&&!strings.HasPrefix(o.Display,"Видео YouTube (название недоступно)")) || (youtubeID(o.Query)=="" && token=="") {
 			continue
 		}
 		live[o.ID] = true
@@ -104,7 +104,7 @@ func enrichOneOrder(retry map[string]time.Time, now time.Time) {
 		return
 	}
 	for i := range queue {
-		if queue[i].ID == selected.ID && queue[i].Query == selected.Query && queue[i].Display == "" {
+		if queue[i].ID == selected.ID && queue[i].Query == selected.Query && (queue[i].Display==""||strings.HasPrefix(queue[i].Display,"Трек #")||strings.HasPrefix(queue[i].Display,"Видео YouTube (название недоступно)")) {
 			queue[i].Display = display
             queue[i].ResolvedKey=resolvedTrackKey(t,selected.Query)
             for j:=range orderAlerts{if orderAlerts[j].ID==selected.ID{orderAlerts[j].Title=t.Title;orderAlerts[j].Artist=t.Artist;orderAlerts[j].Cover=t.CoverURL;break}}
