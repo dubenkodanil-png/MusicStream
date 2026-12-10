@@ -45,12 +45,12 @@ func saveOrderSources(ctx context.Context,s *OrderSourceSettings)(map[string]any
  result:=map[string]any{"ok":true,"synced":false,"prompt":orderSourcePrompt(s)}
  if uid==""||c.Token=="" {result["message"]="Источники сохранены. Описание обновится после входа в Twitch.";return result,nil}
  if c.RewardID=="" {result["message"]="Источники сохранены. Выберите или создайте управляемую награду Twitch.";return result,nil}
- ctx,cancel:=context.WithTimeout(ctx,20*time.Second);defer cancel()
+ ctx,cancel:=context.WithTimeout(ctx,65*time.Second);defer cancel()
  q:=url.Values{"broadcaster_id":{uid},"id":{c.RewardID}}
  endpoint:="https://api.twitch.tv/helix/channel_points/custom_rewards?"+q.Encode()
  headers:=map[string]string{"Authorization":"Bearer "+c.Token,"Client-Id":c.ClientID,"Content-Type":"application/json"}
  var current struct {Data []helixReward `json:"data"`}
- if e:=httpJSON(ctx,"GET",endpoint,nil,headers,&current);e!=nil||len(current.Data)!=1{
+ if e:=twitchHelixJSON(ctx,"GET",endpoint,nil,headers,&current);e!=nil||len(current.Data)!=1{
   result["message"]="Источники сохранены, но награда Twitch не прочитана. Повторите синхронизацию.";return result,nil
  }
  paused:=current.Data[0].Paused; marker:=c.SourceAutoPause
@@ -63,7 +63,7 @@ func saveOrderSources(ctx context.Context,s *OrderSourceSettings)(map[string]any
  }
  raw,_:=json.Marshal(patch)
  var out struct {Data []helixReward `json:"data"`}
- if e:=httpJSON(ctx,"PATCH",endpoint,strings.NewReader(string(raw)),headers,&out);e!=nil||len(out.Data)!=1{
+ if e:=twitchHelixJSON(ctx,"PATCH",endpoint,strings.NewReader(string(raw)),headers,&out);e!=nil||len(out.Data)!=1{
   result["message"]="Источники сохранены, но Twitch не обновил описание. Повторите синхронизацию.";return result,nil
  }
  mu.Lock()

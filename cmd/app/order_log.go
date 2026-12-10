@@ -17,6 +17,8 @@ type OrderLogEntry struct {
  ID,OrderID,User,Query,Reason,Event string
  RewardID,BroadcasterID string
  Refund,RefundError string
+ Attempts int
+ RetryAt time.Time
  At time.Time
 }
 var orderLog []OrderLogEntry
@@ -64,7 +66,7 @@ func refundStatus(out refundResponse,o OrderLogEntry)string{
  for _,v:=range out.Data{if v.ID==o.OrderID&&v.Reward.ID==o.RewardID&&v.BroadcasterID==o.BroadcasterID{return v.Status}}
  return ""
 }
-var refundHTTP=httpJSON
+var refundHTTP=twitchHelixJSON
 func cancelRedemption(ctx context.Context,c Config,o OrderLogEntry)error{
  if o.OrderID==""||o.RewardID==""||o.BroadcasterID==""{return errors.New("Неизвестны ID награды или канала. Выберите исходную награду Twitch и повторите возврат.")}
  endpoint:="https://api.twitch.tv/helix/channel_points/custom_rewards/redemptions?"+url.Values{"broadcaster_id":{o.BroadcasterID},"reward_id":{o.RewardID},"id":{o.OrderID}}.Encode()
@@ -86,18 +88,18 @@ func refundWorker(){
   c,uid:=cfg,twitchUID
   var job OrderLogEntry
   if uid!=""&&c.Token!=""&&c.ClientID!=""{
-   for i:=len(orderLog)-1;i>=0;i--{x:=orderLog[i];if x.Refund==refundPending&&(x.BroadcasterID==""||x.BroadcasterID==uid){job=x;break}}
+   for i:=len(orderLog)-1;i>=0;i--{x:=orderLog[i];if x.Refund==refundPending&&!time.Now().Before(x.RetryAt)&&(x.BroadcasterID==""||x.BroadcasterID==uid){job=x;break}}
   }
   mu.Unlock()
   if job.ID==""{continue}
   if job.BroadcasterID==""{job.BroadcasterID=uid}
   if job.RewardID==""{job.RewardID=c.RewardID}
-  ctx,cancel:=context.WithTimeout(context.Background(),20*time.Second)
+  ctx,cancel:=context.WithTimeout(context.Background(),65*time.Second)
   err:=cancelRedemption(ctx,c,job);cancel()
   mu.Lock()
   for i:=range orderLog{if orderLog[i].ID==job.ID&&orderLog[i].Refund==refundPending{
    // Persist newly established identifiers only after a confirmed cancellation.
-   if err==nil{orderLog[i].Refund=refundDone;orderLog[i].RefundError="";orderLog[i].RewardID=job.RewardID;orderLog[i].BroadcasterID=job.BroadcasterID}else{orderLog[i].Refund=refundFailed;orderLog[i].RefundError=err.Error()}
+   if err==nil{orderLog[i].Refund=refundDone;orderLog[i].RefundError="";orderLog[i].RewardID=job.RewardID;orderLog[i].BroadcasterID=job.BroadcasterID}else{orderLog[i].Attempts++;orderLog[i].RefundError=err.Error();if transientTwitch(err)&&orderLog[i].Attempts<5{orderLog[i].Refund=refundPending;orderLog[i].RetryAt=time.Now().Add(refundBackoff(orderLog[i].Attempts))}else{orderLog[i].Refund=refundFailed}}
    if e:=saveChecked();e!=nil{orderLog[i].RefundError+="; журнал не сохранён: "+e.Error()}
    break
   }}
@@ -112,7 +114,7 @@ func orderLogHandler(w http.ResponseWriter,r *http.Request){
  if a.Action!="retry"{reply(w,map[string]any{"ok":false,"error":"Неизвестная команда"});return}
  for i,x:=range orderLog{if x.ID==a.ID&&x.Refund==refundFailed{
   if x.BroadcasterID!=""&&twitchUID!=x.BroadcasterID{reply(w,map[string]any{"ok":false,"error":"Подключите исходный аккаунт Twitch"});return}
-  orderLog[i].Refund=refundPending;orderLog[i].RefundError=""
+  orderLog[i].Refund=refundPending;orderLog[i].RefundError="";orderLog[i].Attempts=0;orderLog[i].RetryAt=time.Time{}
   if e:=saveChecked();e!=nil{orderLog[i]=x;reply(w,map[string]any{"ok":false,"error":e.Error()});return}
   reply(w,map[string]any{"ok":true});return
  }}

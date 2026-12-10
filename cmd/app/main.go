@@ -23,7 +23,7 @@ import (
 	"time"
 )
 
-var version = "3.1.8"
+var version = "3.1.9"
 var embeddedTwitchClientID string
 
 const repo = "https://api.github.com/repos/dubenkodanil-png/YandexMusicStream/releases/latest"
@@ -151,6 +151,7 @@ func load() {
 		if json.Unmarshal(b, &d) == nil {
 			cfg = d.Config
             orderLog=d.OrderLog
+            for i:=range orderLog{if orderLog[i].Refund==refundFailed&&orderLog[i].Attempts==0&&transientTwitch(fmt.Errorf("%s",orderLog[i].RefundError)){orderLog[i].Refund=refundPending}}
 			cfg.Token = unprotectToken(cfg.Token)
 			cfg.RefreshToken = unprotectToken(cfg.RefreshToken)
 			cfg.YandexToken = unprotectToken(cfg.YandexToken)

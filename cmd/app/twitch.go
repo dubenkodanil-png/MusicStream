@@ -115,6 +115,7 @@ func twitchLoop(ctx context.Context, gen int, c Config) {
 		mu.Unlock()
 	}
 	for ctx.Err() == nil {
+        mu.Lock();if gen!=twitchGeneration{mu.Unlock();return};c=cfg;mu.Unlock()
 		var v struct {
 			User   string   `json:"user_id"`
 			Login  string   `json:"login"`
@@ -122,22 +123,11 @@ func twitchLoop(ctx context.Context, gen int, c Config) {
 			Scopes []string `json:"scopes"`
 		}
 		e := httpJSON(ctx, "GET", "https://id.twitch.tv/oauth2/validate", nil, map[string]string{"Authorization": "OAuth " + c.Token}, &v)
-		if e != nil && strings.Contains(e.Error(), "HTTP 401") && c.RefreshToken != "" {
-			var t tokenResponse
-			e = form(ctx, "token", url.Values{"client_id": {c.ClientID}, "grant_type": {"refresh_token"}, "refresh_token": {c.RefreshToken}}, &t)
-			if e == nil && t.Access != "" {
-				c.Token = t.Access
-				c.RefreshToken = t.Refresh
-				mu.Lock()
-				if gen == twitchGeneration {
-					cfg.Token = c.Token
-					cfg.RefreshToken = c.RefreshToken
-					save()
-				}
-				mu.Unlock()
-				continue
-			}
-		}
+        if isTwitch401(e) {
+            _,err:=refreshTwitchToken(ctx,c.Token,"")
+            if err==nil{continue}
+            e=err
+        }
 		if e != nil {
 			set("Twitch: " + e.Error() + "; при 401 переподключитесь")
 		} else if v.Client != c.ClientID || v.User == "" {
@@ -152,7 +142,9 @@ func twitchLoop(ctx context.Context, gen int, c Config) {
 				twitchLogin, twitchUID = v.Login, v.User
 			}
 			mu.Unlock()
-			e = eventSession(ctx, gen, c, v.User, v.Login, set)
+			sessionCtx,stopSession:=context.WithTimeout(ctx,45*time.Minute)
+            e = eventSession(sessionCtx, gen, c, v.User, v.Login, set)
+            stopSession()
 			if e != nil && ctx.Err() == nil {
 				set("Twitch: " + e.Error() + "; повтор подключения")
 			}

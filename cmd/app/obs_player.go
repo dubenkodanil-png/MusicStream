@@ -30,7 +30,7 @@ func toggleOBSLocked()error{
 }
 func obsPlayerAPI(w http.ResponseWriter,r *http.Request){
  if r.Method!="POST"||obsPlayerKey==""||r.Header.Get("X-OBS-Key")!=obsPlayerKey{http.Error(w,"Forbidden",403);return}
- var a struct{Client,Generation,Event string;Visible bool;Position,Duration int}
+ var a struct{Client,Generation,Event,ErrorReason string;Visible bool;Position,Duration int}
  if json.NewDecoder(http.MaxBytesReader(w,r.Body,8192)).Decode(&a)!=nil||len(a.Client)<16||len(a.Client)>100{http.Error(w,"Bad request",400);return}
  mu.Lock();defer mu.Unlock()
  now:=time.Now();playerExpiredLocked(now)
@@ -59,7 +59,7 @@ func obsPlayerAPI(w http.ResponseWriter,r *http.Request){
  case "ended":
   resetPlayerLocked("Ожидание следующего заказа",true);reply(w,map[string]any{"ok":true});return
  case "error":
-  resetPlayerLocked("Ошибка: видео YouTube недоступно в OBS",false);reply(w,map[string]any{"ok":true});return
+  resetPlayerLocked(youtubeFailureReason(a.ErrorReason),false);reply(w,map[string]any{"ok":true});return
  default:reply(w,map[string]any{"ok":false});return
  }
  if a.Position>=0{track.Position=a.Position};if a.Duration>0{track.Duration=a.Duration}

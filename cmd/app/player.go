@@ -60,6 +60,9 @@ func playerExpiredLocked(now time.Time) {
 func resetPlayerLocked(status string, remove bool) {
 	for i := range queue {
 		if queue[i].ID == playback.ID {
+            if !remove&&strings.HasPrefix(status,"Ошибка:")&&viewerOrder(queue[i])&&!playback.historyRecorded {
+                logOrderLocked(queue[i],"Ошибка воспроизведения",status,true);remove=true
+            }
 			if remove {
 				queue = append(queue[:i], queue[i+1:]...)
 			} else {
@@ -80,7 +83,7 @@ func playerHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var a struct {
-		Action, Owner, ID, Token, Event string
+		Action, Owner, ID, Token, Event, ErrorReason string
 		Position, Duration              int
 	}
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&a) != nil {
@@ -246,7 +249,7 @@ func playerHandler(w http.ResponseWriter, r *http.Request) {
 			ok(nil)
 			return
 		case "youtubeError":
-            if playback.Track.Service!="YouTube" { fail("Не тот источник");return };resetPlayerLocked("Ошибка: видео YouTube недоступно или превышает ограничение",false);ok(nil);return
+            if playback.Track.Service!="YouTube" { fail("Не тот источник");return };resetPlayerLocked(youtubeFailureReason(a.ErrorReason),false);ok(nil);return
         case "error":
 			resetPlayerLocked("Ошибка: аудио не воспроизводится; проверьте доступ и сеть", false)
 			ok(nil)

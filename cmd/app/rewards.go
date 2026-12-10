@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+ "time"
 )
 
 func hasScope(scopes []string, target string) bool {
@@ -104,6 +105,7 @@ func rewardsHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
  if req.Action=="sources" {
+  _=http.NewResponseController(w).SetWriteDeadline(time.Now().Add(75*time.Second))
   result,err:=saveOrderSources(r.Context(),req.Sources)
   if err!=nil {fail(err);return}; reply(w,result);return
  }
@@ -142,12 +144,14 @@ func rewardsHandler(w http.ResponseWriter, r *http.Request) {
 		fail(fmt.Errorf("Неизвестная команда"))
 		return
 	}
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(80*time.Second))
+ ctx,cancel:=context.WithTimeout(r.Context(),70*time.Second);defer cancel()
 	var out struct {
 		Data []helixReward `json:"data"`
 	}
-	e := httpJSON(context.Background(), method, "https://api.twitch.tv/helix/channel_points/custom_rewards?"+q.Encode(), strings.NewReader(body), map[string]string{"Authorization": "Bearer " + c.Token, "Client-Id": c.ClientID, "Content-Type": "application/json"}, &out)
+	e := twitchHelixJSON(ctx, method, "https://api.twitch.tv/helix/channel_points/custom_rewards?"+q.Encode(), strings.NewReader(body), map[string]string{"Authorization": "Bearer " + c.Token, "Client-Id": c.ClientID, "Content-Type": "application/json"}, &out)
 	if e != nil {
-		fail(fmt.Errorf("Twitch: %w. Проверьте права, уникальность названия и наличие баллов на канале", e))
+		if transientTwitch(e){fail(fmt.Errorf("Twitch: %w. Временная ошибка связи или авторизации. Обновите список наград перед повтором",e))}else{fail(fmt.Errorf("Twitch: %w. Проверьте права управления наградой",e))}
 		return
 	}
 	result := []RewardSettings{}

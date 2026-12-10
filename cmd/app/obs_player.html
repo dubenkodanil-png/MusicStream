@@ -11,7 +11,7 @@ html,body{margin:0;width:100%;height:100%;background:transparent;color:white;fon
 const key='__OBS_KEY__',origin='__YT_ORIGIN__',client=crypto.randomUUID(),mount=document.getElementById('mount'),content=document.getElementById('content'),info=document.getElementById('info'),title=document.getElementById('title'),requester=document.getElementById('requester');
 let frame=null,gen='',seq=-1,seekSeq=-1,position=0,duration=0,busy=false,shown=!document.hidden,active=true,readyTimer,lastOK=0,stopped=false,chain=Promise.resolve(),paused=false,ready=false,playing=false,retired='';
 const isOBS=!!window.obsstudio,preview=new URLSearchParams(location.search).get('preview')==='1',defaults={"Accent":"#ff3030","Background":"#111218","TitleColor":"#ffffff","ArtistColor":"#d4d4d8","RequesterColor":"#d4d4d8","Opacity":94,"Radius":0,"TitleSize":18,"ArtistSize":14,"RequesterSize":14,"Padding":8,"Gap":4,"AccentWidth":4,"Margin":0,"Position":"bottom","Align":"left","Font":"Arial","ShowTitle":true,"ShowArtist":false,"ShowRequester":true,"ShowSource":true,"BoldTitle":true,"CaptionMode":"default","CaptionLang":"auto","Volume":100,"ProgressMode":"bar","ProgressColor":"#ff3030","ProgressTrackColor":"#454653","ProgressHeight":5,"ShowTime":true};
-let style=defaults,meta={},lastVolume=-1;
+let style=defaults,meta={},lastVolume=-1,lastLoad=null,retryGeneration='',retried=false,everPlayed=false;
 const artist=document.getElementById('artist'),source=document.getElementById('source');
 function fmtProgress(n){n=Math.max(0,Math.floor(Number(n)||0));return Math.floor(n/60)+':'+String(n%60).padStart(2,'0')}
 function drawProgress(s,position,duration,target){const get=id=>document.getElementById(id),d=Math.max(0,Number(duration)||0),p=Math.max(0,Math.min(d,Number(position)||0)),pct=d?100*p/d:0,mode=s.ProgressMode||'bar',color=s.ProgressColor||s.Accent,bar=mode==='bar'&&d>0,fill=mode==='fill'&&d>0,showTime=!!s.ShowTime&&d>0;
@@ -28,19 +28,20 @@ function clear(){seekSeq=-1;position=duration=0;lastVolume=-1;clearTimeout(ready
 function call(Event,extra={}){return fetch('/api/youtube-obs',{method:'POST',headers:{'X-OBS-Key':key,'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({Client:client,Event,...extra})}).then(r=>{if(!r.ok)throw Error('HTTP '+r.status);return r.json()})}
 function report(Event,extra={}){let id=gen;if(!id)return;chain=chain.catch(()=>{}).then(()=>call(Event,{Generation:id,...extra})).then(r=>{if(!r.ok&&gen===id)clear()}).catch(()=>{if(gen===id)clear()})}
 function retire(Event,extra={}){retired=gen;report(Event,extra);clear()}
+function recoverError(code){if(!everPlayed&&!retried&&['5','api','timeout'].includes(code)&&lastLoad){retried=true;load(lastLoad);return}retire('error',{ErrorReason:String(code||'')})}
 function visChanged(){if(preview)return;if(!visible()){send('visibility',{visible:false});clear()}else presentation();poll()}
 window.addEventListener('obsSourceVisibleChanged',e=>{shown=e.detail?.visible===true;visChanged()});
 window.addEventListener('obsSourceActiveChanged',e=>{active=e.detail?.active===true;visChanged()});
 document.addEventListener('visibilitychange',visChanged);window.addEventListener('resize',visChanged);
 window.addEventListener('obsExit',()=>{stopped=true;visChanged()});window.addEventListener('pagehide',()=>{stopped=true;clear()});
-function load(d){clear();if(!visible()||!origin||!(/^[A-Za-z0-9_-]{11}$/).test(d.video))return;gen=d.generation;frame=document.createElement('iframe');frame.title='YouTube';frame.allow='autoplay; encrypted-media; fullscreen';frame.allowFullscreen=true;frame.referrerPolicy='strict-origin-when-cross-origin';frame.src=origin+'/?video='+encodeURIComponent(d.video)+'&generation='+encodeURIComponent(gen)+'&cc='+encodeURIComponent(style.CaptionMode)+'&lang='+encodeURIComponent(style.CaptionLang)+'&volume='+encodeURIComponent(style.Volume);mount.append(frame);metadata(d);presentation();let id=gen;readyTimer=setTimeout(()=>{if(gen===id)retire('error')},30000)}
+function load(d){if(retryGeneration!==d.generation){retryGeneration=d.generation;retried=false;everPlayed=false}lastLoad=d;clear();if(!visible()||!origin||!(/^[A-Za-z0-9_-]{11}$/).test(d.video))return;gen=d.generation;frame=document.createElement('iframe');frame.title='YouTube';frame.allow='autoplay; encrypted-media; fullscreen';frame.allowFullscreen=true;frame.referrerPolicy='strict-origin-when-cross-origin';frame.src=origin+'/?video='+encodeURIComponent(d.video)+'&generation='+encodeURIComponent(gen)+'&cc='+encodeURIComponent(style.CaptionMode)+'&lang='+encodeURIComponent(style.CaptionLang)+'&volume='+encodeURIComponent(style.Volume);mount.append(frame);metadata(d);presentation();let id=gen;readyTimer=setTimeout(()=>{if(gen===id)recoverError('timeout')},30000)}
 window.addEventListener('message',e=>{if(!frame||e.origin!==origin||e.source!==frame.contentWindow||e.data?.generation!==gen)return;let d=e.data;
  if(d.type==='bridge'){presentation();return}
  if(d.type==='ready'){clearTimeout(readyTimer);ready=true;applyVolume();presentation();return}
- if(d.type==='error'){retire('error');return}
+ if(d.type==='error'){recoverError(String(d.code||''));return}
  if(d.type==='blocked'){report('blocked');return}
  if(d.type==='state'||d.type==='progress'){let extra={Position:Math.max(0,Math.floor(Number(d.position)||0)),Duration:Math.max(0,Math.floor(Number(d.duration)||0))};
- position=extra.Position;duration=extra.Duration;drawProgress(style,position,duration,info);info.hidden=!playing||!hasInfo();if(d.state===0){retire('ended',extra);return}if(d.type==='state'){playing=d.state===1;paused=d.state===2;presentation();report(playing?'playing':paused?'pause':'waiting',extra)}else report('progress',extra)}
+ position=extra.Position;duration=extra.Duration;drawProgress(style,position,duration,info);info.hidden=!playing||!hasInfo();if(d.state===0){retire('ended',extra);return}if(d.type==='state'){playing=d.state===1;if(playing)everPlayed=true;paused=d.state===2;presentation();report(playing?'playing':paused?'pause':'waiting',extra)}else report('progress',extra)}
 });
 async function poll(){if(preview||busy)return;busy=true;try{const d=await call('poll',{Visible:visible()});lastOK=Date.now();if(!visible()||!d.video){if(frame)clear();return}
  if(d.generation===retired)return;
