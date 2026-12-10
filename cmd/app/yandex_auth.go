@@ -46,7 +46,7 @@ func cancelYandexLocked() {
 func startYandexBrowserLocked() string {
 	cancelYandexLocked()
 	yandexState = randomID()
-	yandexAuthUntil = time.Now().Add(10 * time.Minute)
+	yandexAuthUntil = time.Now().Add(20 * time.Minute)
 	q := url.Values{"response_type": {"token"}, "client_id": {yandexPublicID}, "state": {yandexState}}
 	yandexAuthLink = "https://oauth.yandex.ru/authorize?" + q.Encode()
 	yandexAuthStatus = "Войдите на странице Яндекса. Если откроется адрес с access_token, скопируйте его целиком в поле ниже."
@@ -54,7 +54,7 @@ func startYandexBrowserLocked() string {
 }
 func parseYandexRedirect(s, state string) (string, error) {
 	u, e := url.Parse(strings.TrimSpace(s))
-	if e != nil || u.Scheme != "https" || u.Host != "music.yandex.ru" || u.User != nil || (u.Path != "" && u.Path != "/") {
+	if e != nil || u.Scheme != "https" || (u.Host != "music.yandex.ru" && u.Host != "music.yandex.com") || u.User != nil || (u.Path != "" && u.Path != "/") {
 		return "", errors.New("Нужен полный адрес перенаправления https://music.yandex.ru/#...")
 	}
 	q, e := url.ParseQuery(u.Fragment)
@@ -168,7 +168,8 @@ func startYandexDeviceLocked() {
 		}
 		status, e := yandexForm(ctx, "device/code", url.Values{"client_id": {id}, "device_id": {randomID()}, "device_name": {"MusicStream"}}, &d)
 		if e != nil || status != "" || d.Device == "" || d.Code == "" || d.Expires <= 0 {
-			set("Код устройства недоступен. Используйте «Вход через браузер».")
+            reason:=status;if e!=nil{reason=e.Error()};if reason==""{reason="неполный ответ"}
+			set("Код устройства недоступен ("+reason+"). Используйте «Вход через браузер».")
 			return
 		}
 		if d.Interval < 5 {
@@ -207,8 +208,8 @@ func startYandexDeviceLocked() {
 			}
 			st, e := yandexForm(ctx, "token", v, &token)
 			if e != nil {
-				set("Не удалось обменять код. Повторите вход или используйте вход через браузер.")
-				return
+                // A temporary transport failure must not discard the device code.
+                if ctx.Err()!=nil{return};d.Interval+=5;if d.Interval>30{d.Interval=30};continue
 			}
 			switch st {
 			case "authorization_pending":
@@ -228,17 +229,17 @@ func startYandexDeviceLocked() {
 			}
 			mu.Lock()
 			if gen == yandexAuthGeneration {
-				cfg.YandexToken = token.Access
-				cfg.YandexLogin = login
-				cancelYandexLocked()
-				yandexAuthStatus = "Подключено: " + login
-				save()
+                if err:=saveVerifiedYandexLocked(token.Access,login);err!=nil{yandexAuthStatus=err.Error()}else{cancelYandexLocked();yandexAuthStatus="Подключено: "+login}
 			}
 			mu.Unlock()
 			return
 		}
 		set("Код истёк. Начните вход снова.")
 	}()
+}
+func saveVerifiedYandexLocked(token,login string)error{
+ oldToken,oldLogin:=cfg.YandexToken,cfg.YandexLogin;cfg.YandexToken,cfg.YandexLogin=token,login
+ if err:=saveChecked();err!=nil{cfg.YandexToken,cfg.YandexLogin=oldToken,oldLogin;return errors.New("Не удалось сохранить вход Яндекс Музыки")};return nil
 }
 func yandexAuthHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method != "POST" {
@@ -255,6 +256,7 @@ func yandexAuthHandler(w http.ResponseWriter, r *http.Request) {
 	mu.Lock()
 	switch a.Action {
 	case "device":
+        if strings.TrimSpace(os.Getenv("YMS_YANDEX_CLIENT_ID"))==""||strings.TrimSpace(os.Getenv("YMS_YANDEX_CLIENT_SECRET"))==""{link:=startYandexBrowserLocked();mu.Unlock();yandexOpen(link);ok();return}
 		startYandexDeviceLocked()
 		mu.Unlock()
 		ok()
@@ -273,7 +275,7 @@ func yandexAuthHandler(w http.ResponseWriter, r *http.Request) {
 		cfg.YandexToken = ""
 		cfg.YandexLogin = ""
 		yandexAuthStatus = "Не подключена"
-		if playback.ID != "" {
+		if playback.ID != "" && playback.Track.Service!="YouTube" && playback.VideoID=="" {
 			resetPlayerLocked(statusWaiting, false)
 		}
 		save()
@@ -303,7 +305,9 @@ func yandexAuthHandler(w http.ResponseWriter, r *http.Request) {
 			}
 			return
 		}
-		cancelYandexLocked()
+        // Keep the browser session on transient validation errors so the same
+        // redirect can be retried without another login. Generation still guards cancellation.
+        if a.Action!="redirect"{cancelYandexLocked()}
 		gen := yandexAuthGeneration
 		yandexAuthStatus = "Проверяю доступ к Яндекс Музыке…"
 		mu.Unlock()
@@ -321,10 +325,9 @@ func yandexAuthHandler(w http.ResponseWriter, r *http.Request) {
 			fail(e.Error())
 			return
 		}
-		cfg.YandexToken = t
-		cfg.YandexLogin = login
+        if err:=saveVerifiedYandexLocked(t,login);err!=nil{yandexAuthStatus=err.Error();fail(err.Error());return}
+        cancelYandexLocked()
 		yandexAuthStatus = "Подключено: " + login
-		save()
 		ok()
 	default:
 		mu.Unlock()

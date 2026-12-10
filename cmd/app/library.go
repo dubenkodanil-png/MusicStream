@@ -123,7 +123,7 @@ func libraryHandler(w http.ResponseWriter,r *http.Request){
    start:=a.Page*libraryPageSize;if start>len(ids){start=len(ids)};end:=start+libraryPageSize;if end>len(ids){end=len(ids)}
    tracks,e:=libraryDetails(ctx,token,ids[start:end]);if e!=nil{fail(e);return}
    byID:=map[string]musicTrack{};for _,t:=range tracks{byID[string(t.ID)]=t}
-   rows:=[]LibraryTrack{};for _,id:=range ids[start:end]{if t,ok:=byID[id];ok{rows=append(rows,libraryTrack(t,liked))}else{rows=append(rows,LibraryTrack{ID:id,Title:"Недоступный трек "+id,Liked:true})}}
+   rows:=[]LibraryTrack{};for _,id:=range ids[start:end]{if t,ok:=byID[id];ok{rows=append(rows,libraryTrack(t,liked))}else{rows=append(rows,LibraryTrack{ID:id,Title:"Недоступный трек",Liked:true})}}
    result["tracks"]=rows;result["total"]=len(ids);result["more"]=end<len(ids)
   case "search":
    q:=strings.TrimSpace(a.Query);if q==""||len([]rune(q))>200{fail(errors.New("Введите запрос до 200 символов"));return}

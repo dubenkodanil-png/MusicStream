@@ -130,13 +130,13 @@ type StreamAlert struct{ID,Title,Artist,User,Cover,Service string;At time.Time}
 var orderAlerts []StreamAlert
 func recordOrderAlertLocked(id,q,user string){
  service:="Яндекс Музыка";if youtubeID(q)!=""{service="YouTube"}
- orderAlerts=append(orderAlerts,StreamAlert{ID:id,Title:q,User:user,Service:service,At:time.Now()})
+ orderAlerts=append(orderAlerts,StreamAlert{ID:id,Title:readableOrderLabel("",q),User:user,Service:service,At:time.Now()})
  if len(orderAlerts)>20{orderAlerts=orderAlerts[len(orderAlerts)-20:]}
 }
 
 type StreamQueueItem struct{Title,User string}
 func widgetQueue(q []Order,limit int)[]StreamQueueItem{
- out:=[]StreamQueueItem{};for _,o:=range q{if o.Status!=statusWaiting||localOrder(o){continue};name:=o.Display;if name==""{name=o.Query};out=append(out,StreamQueueItem{name,o.User});if len(out)>=limit{break}};return out
+ out:=[]StreamQueueItem{};for _,o:=range q{if o.Status!=statusWaiting||localOrder(o){continue};name:=readableOrderLabel(o.Display,o.Query);out=append(out,StreamQueueItem{name,o.User});if len(out)>=limit{break}};return out
 }
 var spectrum []int
 var spectrumAt time.Time

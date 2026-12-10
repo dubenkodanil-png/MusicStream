@@ -19,6 +19,12 @@ func orderDisplay(artist, title string) string {
 	return artist + " - " + title
 }
 
+func validOrderLabel(s string)bool{
+ s=strings.TrimSpace(s);return s!=""&&!strings.HasPrefix(s,"yandex-track:")&&!strings.HasPrefix(s,"youtube-id:")&&!strings.HasPrefix(s,"Трек #")&&!strings.HasPrefix(s,"Видео YouTube (название недоступно)")
+}
+func readableOrderLabel(display,query string)string{
+ if validOrderLabel(display){return display};if orderTrackKey(query)!=""||strings.HasPrefix(query,"yandex-track:")||strings.HasPrefix(query,"youtube-id:"){return "Название уточняется…"};if strings.TrimSpace(query)==""{return "(пустой запрос)"};return query
+}
 // Metadata lookup is independent of audio resolution; no audio is downloaded here.
 func lookupOrderDisplay(ctx context.Context, query, token string) (string, error) {
  if !linkRE.MatchString(query)&&youtubeID(query)==""&&!strings.HasPrefix(query,"yandex-track:"){return "",nil}
@@ -72,7 +78,7 @@ func enrichOneOrder(retry map[string]time.Time, now time.Time) {
 	live := map[string]bool{}
 	var selected Order
 	for _, o := range queue {
-		if (o.Display!=""&&!strings.HasPrefix(o.Display,"Трек #")&&!strings.HasPrefix(o.Display,"Видео YouTube (название недоступно)")) || (youtubeID(o.Query)=="" && token=="") {
+		if validOrderLabel(o.Display) || (youtubeID(o.Query)=="" && token=="") {
 			continue
 		}
 		live[o.ID] = true
@@ -85,6 +91,9 @@ func enrichOneOrder(retry map[string]time.Time, now time.Time) {
 			delete(retry, id)
 		}
 	}
+    // Reuse already-known names for older journal entries without new requests.
+    labels:=map[string]string{};for _,o:=range queue{if validOrderLabel(o.Display){labels[o.Query]=o.Display;if o.ResolvedKey!=""{labels[o.ResolvedKey]=o.Display}}};for _,h:=range listeningHistory{if validOrderLabel(h.Track.Title){labels[h.Query]=orderDisplay(h.Track.Artist,h.Track.Title)}}
+    changed:=false;for i:=range orderLog{if !validOrderLabel(orderLog[i].Display){if name:=labels[orderLog[i].Query];validOrderLabel(name){orderLog[i].Display=name;changed=true}}};if changed{save()}
 	mu.Unlock()
 	if selected.ID == "" {
 		return
@@ -104,7 +113,8 @@ func enrichOneOrder(retry map[string]time.Time, now time.Time) {
 		return
 	}
 	for i := range queue {
-		if queue[i].ID == selected.ID && queue[i].Query == selected.Query && (queue[i].Display==""||strings.HasPrefix(queue[i].Display,"Трек #")||strings.HasPrefix(queue[i].Display,"Видео YouTube (название недоступно)")) {
+		if queue[i].ID == selected.ID && queue[i].Query == selected.Query && !validOrderLabel(queue[i].Display) {
+            for j:=range orderLog{if orderLog[j].Query==selected.Query&&!validOrderLabel(orderLog[j].Display){orderLog[j].Display=display}}
 			queue[i].Display = display
             queue[i].ResolvedKey=resolvedTrackKey(t,selected.Query)
             for j:=range orderAlerts{if orderAlerts[j].ID==selected.ID{orderAlerts[j].Title=t.Title;orderAlerts[j].Artist=t.Artist;orderAlerts[j].Cover=t.CoverURL;break}}

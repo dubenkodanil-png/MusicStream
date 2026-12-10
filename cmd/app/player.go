@@ -321,7 +321,7 @@ func musicGet(ctx context.Context, u, token string, out any, asXML bool) error {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == 401 || resp.StatusCode == 403 {
-		return errors.New("Яндекс Музыка отказала в доступе: проверьте токен, подписку и регион")
+		return fmt.Errorf("Яндекс Музыка: HTTP %d — доступ отклонён; проверьте авторизацию, подписку и регион",resp.StatusCode)
 	}
 	if resp.StatusCode != 200 {
 		return fmt.Errorf("Яндекс Музыка: HTTP %d", resp.StatusCode)
