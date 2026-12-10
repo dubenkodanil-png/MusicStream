@@ -138,8 +138,9 @@ func playerHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var o Order
-        if i:=nextOrderIndex(queue);i>=0 {queue[i].Status=statusResolving;o=queue[i]}
+        if i:=nextPlayableOrderIndex(queue,cfg.YandexToken!="");i>=0 {queue[i].Status=statusResolving;o=queue[i]}
 		wave := o.ID == ""
+        if wave&&cfg.YandexToken==""&&nextOrderIndex(queue)>=0{mu.Unlock();ok(map[string]any{"empty":true,"yandexWaiting":true});return}
 		if !wave && youtubeID(o.Query)!="" && cfg.YouTubeOBS && !obsReadyLocked(time.Now()) { for i:=range queue {if queue[i].ID==o.ID {queue[i].Status=statusWaiting;break}};mu.Unlock();ok(map[string]any{"empty":true,"obsWaiting":true});return }
         ytID:=youtubeID(o.Query)
         if !wave && ytID=="" && cfg.YandexToken=="" { for i:=range queue { if queue[i].ID==o.ID {queue[i].Status="Ошибка: нужна авторизация Яндекс Музыки";logOrderLocked(queue[i],"Ошибка воспроизведения",queue[i].Status,false);break} }; save();mu.Unlock();ok(map[string]any{"empty":true});return }
@@ -165,7 +166,7 @@ func playerHandler(w http.ResponseWriter, r *http.Request) {
 		var e error
 		if wave {
 			src, t, e = waveResolve(ctx, tok)
-		} else if ytID!="" { t=resolveYouTube(ctx,ytID); if t.Title=="" {t.Title=o.Display}; if t.Title=="" {t.Title="Видео "+ytID};t.Service="YouTube" } else {
+		} else if ytID!="" { t=resolveYouTube(ctx,ytID); if t.Title=="" {t.Title=o.Display}; if t.Title=="" {t.Title="Видео YouTube (название недоступно)"};t.Service="YouTube" } else {
 			src, t, e = playerResolve(ctx, o.Query, tok)
 		}
 		mu.Lock()

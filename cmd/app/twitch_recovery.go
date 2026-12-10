@@ -6,7 +6,7 @@ func isTwitch401(e error)bool{return e!=nil&&strings.Contains(e.Error(),"HTTP 40
 func transientTwitch(e error)bool{
  if e==nil{return false};if isTwitch401(e)||errors.Is(e,context.DeadlineExceeded){return true}
  var n net.Error;if errors.As(e,&n){return true}
- s:=e.Error();return strings.Contains(s,"context deadline exceeded")||strings.Contains(s,"Client.Timeout")||strings.Contains(s,"HTTP 429")||strings.Contains(s,"HTTP 500")||strings.Contains(s,"HTTP 502")||strings.Contains(s,"HTTP 503")||strings.Contains(s,"HTTP 504")
+ s:=e.Error();return strings.Contains(s,"HTTP 429")||strings.Contains(s,"HTTP 500")||strings.Contains(s,"HTTP 502")||strings.Contains(s,"HTTP 503")||strings.Contains(s,"HTTP 504")
 }
 // Refresh is serialized so rotating public-client refresh tokens are used only once.
 // Do not overwrite credentials if the user signed out or switched accounts.
@@ -40,14 +40,4 @@ func twitchHelixJSON(ctx context.Context,method,u string,body io.Reader,headers 
 }
 func refundBackoff(attempt int)time.Duration{
  switch attempt{case 1:return 15*time.Second;case 2:return time.Minute;case 3:return 5*time.Minute;default:return 15*time.Minute}
-}
-
-// GET and reward configuration PATCH are safe to retry once when transport
-// fails. Never repeat a creation POST, and let the refund outbox recheck status.
-func twitchRewardJSON(ctx context.Context,method,u string,body io.Reader,headers map[string]string,out any)error{
- raw:=[]byte{};if body!=nil{b,e:=io.ReadAll(io.LimitReader(body,1<<20));if e!=nil{return e};raw=b}
- e:=twitchHelixJSON(ctx,method,u,strings.NewReader(string(raw)),headers,out)
- if e==nil||isTwitch401(e)||!transientTwitch(e)||(method!="GET"&&method!="PATCH")||ctx.Err()!=nil{return e}
- select{case <-ctx.Done():return ctx.Err();case <-time.After(time.Second):}
- return twitchHelixJSON(ctx,method,u,strings.NewReader(string(raw)),headers,out)
 }

@@ -21,13 +21,14 @@ func orderDisplay(artist, title string) string {
 
 // Metadata lookup is independent of audio resolution; no audio is downloaded here.
 func lookupOrderDisplay(ctx context.Context, query, token string) (string, error) {
- if !linkRE.MatchString(query)&&youtubeID(query)==""{return "",nil}
+ if !linkRE.MatchString(query)&&youtubeID(query)==""&&!strings.HasPrefix(query,"yandex-track:"){return "",nil}
  t,e:=lookupOrderTrack(ctx,query,token);return orderDisplay(t.Artist,t.Title),e
 }
 func lookupOrderTrack(ctx context.Context,query,token string)(Track,error){
 	if id:=youtubeID(query);id!="" {return resolveYouTube(ctx,id),nil}
 	m := linkRE.FindStringSubmatch(query)
-	if m == nil {
+ id:=strings.TrimPrefix(query,"yandex-track:");if id==query||!libraryID(id){id=""};if m!=nil{id=m[3]}
+	if id == "" {
 		if token==""{return Track{},nil}
  var d struct{Result struct{Tracks struct{Results []musicTrack}}}
  if e:=musicGet(ctx,"https://api.music.yandex.net/search?"+url.Values{"text":{query},"type":{"track"},"page":{"0"}}.Encode(),token,&d,false);e!=nil{return Track{},e}
@@ -35,11 +36,11 @@ func lookupOrderTrack(ctx context.Context,query,token string)(Track,error){
  return Track{},nil
 	}
 	var d struct{ Result []musicTrack }
-	if e := musicGet(ctx, "https://api.music.yandex.net/tracks/"+m[3], token, &d, false); e != nil {
+	if e := musicGet(ctx, "https://api.music.yandex.net/tracks/"+id, token, &d, false); e != nil {
 		return Track{}, e
 	}
 	for _, t := range d.Result {
-		if string(t.ID) != m[3] || strings.TrimSpace(t.Title) == "" {
+		if string(t.ID) != id || strings.TrimSpace(t.Title) == "" {
 			continue
 		}
 		var artists []string
@@ -71,7 +72,7 @@ func enrichOneOrder(retry map[string]time.Time, now time.Time) {
 	live := map[string]bool{}
 	var selected Order
 	for _, o := range queue {
-		if o.Display != "" || (youtubeID(o.Query)=="" && token=="") || localOrder(o) {
+		if o.Display != "" || (youtubeID(o.Query)=="" && token=="") {
 			continue
 		}
 		live[o.ID] = true
@@ -88,7 +89,7 @@ func enrichOneOrder(retry map[string]time.Time, now time.Time) {
 	if selected.ID == "" {
 		return
 	}
-	retry[selected.ID] = now.Add(time.Minute)
+	retry[selected.ID] = now.Add(15*time.Second)
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 	defer cancel()
 	t, e := lookupOrderTrack(ctx, selected.Query, token)

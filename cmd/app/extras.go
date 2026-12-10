@@ -172,7 +172,7 @@ func extrasHandler(w http.ResponseWriter,r *http.Request){
  case "clearHistory":
   old:=listeningHistory;listeningHistory=nil;if e:=saveListeningHistory();e!=nil{listeningHistory=old;fail(e);return}
  case "replay":
-  i:=-1;for n,v:=range listeningHistory{if v.At.Equal(a.At){i=n;break}};if i<0{fail(errors.New("Запись не найдена. Обновите историю."));return};h:=listeningHistory[i];if h.Track.MusicID!=""{if _,e:=libraryQueueLocked([]string{h.Track.MusicID},true);e!=nil{fail(e);return}}else if h.Query!=""{if e:=addLocked(randomID(),h.Query,"Стример");e!=nil{fail(e);return}}else{fail(errors.New("Нет ссылки на трек"));return}
+  i:=-1;for n,v:=range listeningHistory{if v.At.Equal(a.At){i=n;break}};if i<0{fail(errors.New("Запись не найдена. Обновите историю."));return};h:=listeningHistory[i];if h.Track.MusicID!=""{if _,e:=libraryQueueNamedLocked([]string{h.Track.MusicID},true,map[string]string{h.Track.MusicID:orderDisplay(h.Track.Artist,h.Track.Title)});e!=nil{fail(e);return}}else if h.Query!=""{if e:=addLocked(randomID(),h.Query,"Стример");e!=nil{fail(e);return}}else{fail(errors.New("Нет ссылки на трек"));return}
  case "spectrum":
   if playback.ID==""||a.ID!=playback.ID||a.Owner!=playback.Owner||playback.Track.Service=="YouTube"||len(a.Bars)!=32{fail(errors.New("Нет активного аудио"));return}
   for _,v:=range a.Bars{if v<0||v>255{fail(errors.New("Неверные данные"));return}}

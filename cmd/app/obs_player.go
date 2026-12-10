@@ -11,6 +11,8 @@ import (
 //go:embed obs_player.html
 var obsPlayerHTML string
 var obsPlayerKey string
+var obsSession string
+func obsSessionAPI(w http.ResponseWriter,r *http.Request){if r.Method!="GET"{http.Error(w,"GET required",405);return};reply(w,map[string]string{"session":obsSession})}
 var obsClient string
 var obsLast time.Time
 const obsLease=8*time.Second
@@ -19,8 +21,8 @@ func obsReadyLocked(now time.Time)bool{return obsClient!=""&&now.Sub(obsLast)<ob
 func obsPlayerPage(w http.ResponseWriter,r *http.Request){
  if r.Method!="GET"{http.Error(w,"GET required",405);return}
  // The page receives a scoped key, never the main UI's API key or account tokens.
- if r.URL.Query().Get("preview")=="1" { w.Header().Set("X-Frame-Options","SAMEORIGIN");html(w,strings.NewReplacer("__OBS_KEY__","","__YT_ORIGIN__","").Replace(obsPlayerHTML));return }
- html(w,strings.NewReplacer("__OBS_KEY__",obsPlayerKey,"__YT_ORIGIN__",youtubeOrigin).Replace(obsPlayerHTML))
+ if r.URL.Query().Get("preview")=="1" { w.Header().Set("X-Frame-Options","SAMEORIGIN");html(w,strings.NewReplacer("__OBS_KEY__","","__YT_ORIGIN__","","__OBS_SESSION__","").Replace(obsPlayerHTML));return }
+ html(w,strings.NewReplacer("__OBS_KEY__",obsPlayerKey,"__YT_ORIGIN__",youtubeOrigin,"__OBS_SESSION__",obsSession).Replace(obsPlayerHTML))
 }
 func toggleOBSLocked()error{
  if updating||playback.OBSClient==""||!obsReadyLocked(time.Now()){return fmt.Errorf("Нет активного плеера OBS")}

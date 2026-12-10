@@ -23,7 +23,7 @@ import (
 	"time"
 )
 
-var version = "3.1.9"
+var version = "3.1.10"
 var embeddedTwitchClientID string
 
 const repo = "https://api.github.com/repos/dubenkodanil-png/YandexMusicStream/releases/latest"
@@ -181,7 +181,6 @@ func main() {
 	dir = musicDataDir(base)
 	os.MkdirAll(dir, 0700)
 	load()
- go refundWorker()
  loadListeningHistory()
 	startupCheckPending = cfg.AutoCheck
 	if startupCheckPending {
@@ -196,6 +195,7 @@ func main() {
 	}
 	secret = randomID()
 	obsPlayerKey = randomID()
+ obsSession = randomID()
 	if runtime.GOOS != "windows" {
 		if p := os.Getenv("YMS_PORT"); p != "" {
 			port = p
@@ -209,6 +209,7 @@ func main() {
 		return
 	}
 	youtubeOrigin = startYouTubeBridge()
+ go refundWorker()
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/" {
@@ -226,6 +227,7 @@ func main() {
 	mux.HandleFunc("/api/overlay", overlayData)
 	mux.HandleFunc("/youtube-player", obsPlayerPage)
 	mux.HandleFunc("/api/youtube-obs", obsPlayerAPI)
+ mux.HandleFunc("/api/obs-session",obsSessionAPI)
 	mux.HandleFunc("/api/state", guard(state))
 	mux.HandleFunc("/api/action", guard(action))
 	mux.HandleFunc("/api/rewards", guard(rewardsHandler))

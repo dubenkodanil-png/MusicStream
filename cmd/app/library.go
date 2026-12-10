@@ -21,6 +21,11 @@ func libraryID(s string)bool{return libraryIDRE.MatchString(s)}
 func localOrder(o Order)bool{return strings.HasPrefix(o.ID,"local-")}
 func countViewerOrders(q []Order)int{n:=0;for _,o:=range q{if !localOrder(o){n++}};return n}
 func countLocalOrders(q []Order)int{return len(q)-countViewerOrders(q)}
+func nextPlayableOrderIndex(q []Order,authorized bool)int{
+ local:=-1
+ for i,o:=range q{if o.Status!=statusWaiting||(!authorized&&youtubeID(o.Query)==""){continue};if !localOrder(o){return i};if local<0{local=i}}
+ return local
+}
 func nextOrderIndex(q []Order)int{
  local:=-1
  for i,o:=range q {if o.Status!=statusWaiting{continue};if !localOrder(o){return i};if local<0{local=i}}
@@ -62,13 +67,14 @@ func libraryDetails(ctx context.Context,token string,ids []string)([]musicTrack,
  e:=libraryPost(ctx,"/tracks",token,url.Values{"track-ids":{strings.Join(ids,",")},"with-positions":{"false"}},&d)
  return d.Result,e
 }
-func libraryQueueLocked(ids []string,front bool)(int,error){
+func libraryQueueLocked(ids []string,front bool)(int,error){return libraryQueueNamedLocked(ids,front,nil)}
+func libraryQueueNamedLocked(ids []string,front bool,names map[string]string)(int,error){
  if updating{return 0,errors.New("Идёт обновление")}
  if cfg.YandexToken==""{return 0,errors.New("Войдите в Яндекс Музыку")}
  room:=cfg.MaxQueue-countLocalOrders(queue);if room<=0{return 0,errors.New("Очередь заполнена")}
  if len(ids)>room{ids=ids[:room]}
  add:=[]Order{}
- for _,id:=range ids{if !libraryID(id){return 0,errors.New("Неверный ID трека")};add=append(add,Order{ID:"local-"+randomID(),Query:"yandex-track:"+id,User:"Стример",Status:statusWaiting,Created:time.Now()})}
+ for _,id:=range ids{if !libraryID(id){return 0,errors.New("Неверный ID трека")};add=append(add,Order{ID:"local-"+randomID(),Query:"yandex-track:"+id,ResolvedKey:"yandex-track:"+id,Display:names[id],User:"Стример",Status:statusWaiting,Created:time.Now()})}
  if len(add)==0{return 0,errors.New("Нет треков")}
  old:=queue
  if front{queue=append(add,queue...)}else{queue=append(append([]Order(nil),queue...),add...)}
@@ -92,7 +98,8 @@ func libraryHandler(w http.ResponseWriter,r *http.Request){
   if a.Action=="queue"{if !libraryID(a.ID){fail(errors.New("Неверный ID"));return};ids=[]string{a.ID}}else{
    _,all,e:=libraryLikes(ctx,token,true);if e!=nil{fail(e);return};ids=append([]string(nil),all...);rand.Shuffle(len(ids),func(i,j int){ids[i],ids[j]=ids[j],ids[i]})
   }
-  mu.Lock();defer mu.Unlock();if !sameAccount(){fail(errors.New("Аккаунт изменился"));return};n,e:=libraryQueueLocked(ids,a.Front);if e!=nil{fail(e);return};result["added"]=n;reply(w,result);return
+  names:=map[string]string{};batch:=ids;if len(batch)>30{batch=batch[:30]};if tracks,err:=libraryDetails(ctx,token,batch);err==nil{for _,t:=range tracks{names[string(t.ID)]=orderDisplay(metadataTrack(t).Artist,t.Title)}}
+  mu.Lock();defer mu.Unlock();if !sameAccount(){fail(errors.New("Аккаунт изменился"));return};n,e:=libraryQueueNamedLocked(ids,a.Front,names);if e!=nil{fail(e);return};result["added"]=n;reply(w,result);return
  case "list","search","status","like":
   uid,ids,e:=libraryLikes(ctx,token,a.Action=="list"||a.Action=="like");if e!=nil{fail(e);return}
   liked:=librarySet(ids)

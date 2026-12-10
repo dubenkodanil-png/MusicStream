@@ -182,15 +182,11 @@ func trayProc(h, msg, w, l uintptr) uintptr {
 	case trayShowMessage:
 		showPanel()
 		return 0
-	case 0x113: // Native minimize: hide the panel, while keeping playback and the server alive.
+	case 0x113: // Keep native minimize behavior; only apply the window icon.
 		if trayAvailable() {
 			if p := panelWindow(); p != 0 {
 				if trayIcon.Icon!=0 && p!=brandedPanel { brandedPanel=p;postMessage.Call(p,0x80,0,trayIcon.Icon);postMessage.Call(p,0x80,1,trayIcon.Icon) }
-				visible, _, _ := u32.NewProc("IsWindowVisible").Call(p)
-				minimized, _, _ := u32.NewProc("IsIconic").Call(p)
-				if visible != 0 && minimized != 0 {
-					showWindowAsync.Call(p, 0)
-				}
+
 			}
 		}
 		return 0
