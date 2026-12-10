@@ -21,7 +21,14 @@ func TestCompactLayout224(t *testing.T) {
 			t.Fatal("section must start collapsed", id)
 		}
 	}
-	if !strings.Contains(ui, "if(!hasWaiting&&!authorized){$('yandexMenu').open=true;") {
-		t.Fatal("manual playback must open sign-in when required")
+	// Playback can wait for YouTube orders without Yandex authorization.
+	start := strings.Index(ui, "$('startPlayer').onclick=")
+	if start < 0 {
+		t.Fatal("start handler missing")
+	}
+	handler := strings.SplitN(ui[start:], "$('nextPlayer').onclick=", 2)[0]
+	if !strings.Contains(handler, "running=true;controls();claim()") ||
+		strings.Contains(handler, "!authorized") || strings.Contains(handler, "yandexMenu") {
+		t.Fatal("manual playback must start without Yandex sign-in")
 	}
 }
