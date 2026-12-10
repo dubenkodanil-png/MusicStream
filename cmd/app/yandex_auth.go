@@ -321,6 +321,7 @@ func yandexAuthHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if e != nil {
+            if a.Action=="check"&&strings.Contains(e.Error(),"HTTP 401")&&cfg.YandexToken==t{oldToken,oldLogin:=cfg.YandexToken,cfg.YandexLogin;cfg.YandexToken,cfg.YandexLogin="","";if err:=saveChecked();err!=nil{cfg.YandexToken,cfg.YandexLogin=oldToken,oldLogin}}
 			yandexAuthStatus = "Вход не подтверждён: " + e.Error()
 			fail(e.Error())
 			return
