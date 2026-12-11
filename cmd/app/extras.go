@@ -39,7 +39,7 @@ func blockMatch(list,value string)bool{
 }
 func blockedOrder(s ExtraSettings,q,user string)bool{
  s=effectiveModeration(s,time.Now())
- return (user!="Стример"&&blockMatch(s.BlockUsers,user))||blockMatch(s.BlockTracks,q)||blockedTrackKey(s.BlockTracks,orderTrackKey(q))
+ key:=orderTrackKey(q);if key==""&&strings.HasPrefix(q,"youtube-id:"){key=q};return (user!="Стример"&&blockMatch(s.BlockUsers,user))||blockedTrackKey(s.BlockTracks,key)||(key==""&&blockMatch(s.BlockTracks,q))
 }
 func blockedResolved(s ExtraSettings,t Track,q,user string)bool{
  s=effectiveModeration(s,time.Now())
@@ -53,6 +53,7 @@ func orderTrackKey(q string)string{
  if y:=youtubeID(q);y!=""{return "youtube-id:"+y}
  if m:=linkRE.FindStringSubmatch(q);m!=nil{return "yandex-track:"+m[3]}
  if id:=strings.TrimPrefix(q,"yandex-track:");id!=q&&libraryID(id){return q}
+ if id:=strings.TrimPrefix(q,"youtube-id:");id!=q&&youtubeID("https://youtu.be/"+id)==id{return q}
  return ""
 }
 func resolvedTrackKey(t Track,q string)string{
@@ -66,7 +67,9 @@ func blockedTrackKey(list,key string)bool{
 }
 func blockedQueued(s ExtraSettings,o Order)bool{
  s=effectiveModeration(s,time.Now())
- return blockedOrder(s,o.Query,o.User)||blockedTrackKey(s.BlockTracks,o.ResolvedKey)||blockMatch(s.BlockTracks,o.Display)
+ if blockedOrder(s,o.Query,o.User)||blockedTrackKey(s.BlockTracks,o.ResolvedKey)||blockMatch(s.BlockTracks,o.Display){return true}
+ if validOrderLabel(o.Display){if i:=strings.Index(o.Display," - ");i>0{artist,title:=o.Display[:i],o.Display[i+3:];if blockMatch(s.BlockTracks,title)||blockMatch(s.BlockTracks,artist+" — "+title)||blockMatch(s.BlockArtists,artist){return true};for _,a:=range strings.Split(artist,","){if blockMatch(s.BlockArtists,a){return true}}}}
+ return false
 }
 func appendBanLine(list,value string,exact bool)string{
  value=strings.TrimSpace(value);if value==""{return list}

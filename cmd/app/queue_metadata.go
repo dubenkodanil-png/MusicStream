@@ -20,7 +20,7 @@ func orderDisplay(artist, title string) string {
 }
 
 func validOrderLabel(s string)bool{
- s=strings.TrimSpace(s);return s!=""&&!strings.HasPrefix(s,"yandex-track:")&&!strings.HasPrefix(s,"youtube-id:")&&!strings.HasPrefix(s,"Трек #")&&!strings.HasPrefix(s,"Видео YouTube (название недоступно)")
+ s=strings.TrimSpace(s);return s!=""&&s!="Название уточняется…"&&!strings.HasPrefix(s,"yandex-track:")&&!strings.HasPrefix(s,"youtube-id:")&&!strings.HasPrefix(s,"Трек #")&&!strings.HasPrefix(s,"Видео YouTube (название недоступно)")
 }
 func readableOrderLabel(display,query string)string{
  if validOrderLabel(display){return display};if orderTrackKey(query)!=""||strings.HasPrefix(query,"yandex-track:")||strings.HasPrefix(query,"youtube-id:"){return "Название уточняется…"};if strings.TrimSpace(query)==""{return "(пустой запрос)"};return query

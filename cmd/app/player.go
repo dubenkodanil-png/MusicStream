@@ -172,7 +172,7 @@ func playerHandler(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		defer mu.Unlock()
 		if playback.ID != o.ID || playback.Owner != a.Owner {
-            if moderatedPlayer.ID==o.ID&&moderatedPlayer.Owner==a.Owner{ok(map[string]any{"empty":true,"moderated":true});return}
+            if wasModeratedLocked(o.ID,a.Owner){ok(map[string]any{"empty":true,"moderated":true});return}
 			fail("Сессия плеера завершена")
 			return
 		}
@@ -210,7 +210,7 @@ func playerHandler(w http.ResponseWriter, r *http.Request) {
 	case "event":
 		defer mu.Unlock()
 		if playback.ID == "" || playback.ID != a.ID || playback.Owner != a.Owner {
-            if a.ID!=""&&moderatedPlayer.ID==a.ID&&moderatedPlayer.Owner==a.Owner{ok(map[string]any{"stale":true,"moderated":true});return}
+            if wasModeratedLocked(a.ID,a.Owner){ok(map[string]any{"stale":true,"moderated":true});return}
 			if a.Event=="progress" {ok(map[string]any{"stale":true});return}
 			fail("Сессия плеера больше не активна")
 			return

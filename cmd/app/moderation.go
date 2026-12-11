@@ -22,7 +22,9 @@ func validateModerationRule(r ModerationRule)error{if r.Kind!="track"&&r.Kind!="
 func moderationExpiry(minutes int,now time.Time)(time.Time,error){if minutes<0||minutes>525600{return time.Time{},errors.New("Срок блокировки: от 1 минуты до 365 дней или бессрочно")};if minutes==0{return time.Time{},nil};return now.Add(time.Duration(minutes)*time.Minute),nil}
 // Moderation stops are distinct from normal skips: no wave feedback.
 var moderatedPlayer struct{ID,Owner string}
-func markModeratedLocked(old PlayerSession){moderatedPlayer.ID,moderatedPlayer.Owner=old.ID,old.Owner}
+var recentlyModerated []struct{ID,Owner string}
+func markModeratedLocked(old PlayerSession){if old.ID==""{return};moderatedPlayer.ID,moderatedPlayer.Owner=old.ID,old.Owner;recentlyModerated=append(recentlyModerated,moderatedPlayer);if len(recentlyModerated)>32{recentlyModerated=recentlyModerated[len(recentlyModerated)-32:]}}
+func wasModeratedLocked(id,owner string)bool{if id==""{return false};for _,v:=range recentlyModerated{if v.ID==id&&v.Owner==owner{return true}};return moderatedPlayer.ID==id&&moderatedPlayer.Owner==owner}
 func commitModerationLocked(s ExtraSettings,rule *ModerationRule)(int,error){
  oldSettings,oldQueue,oldLog:=cfg.Extras,queue,orderLog
  oldPlayback,oldTrack,oldStatus:=playback,track,mediaStatus
@@ -70,6 +72,7 @@ func moderationHandler(w http.ResponseWriter,r *http.Request){
  switch a.Action{case "list":
  case "add":expires,e:=moderationExpiry(a.Minutes,now);if e!=nil{fail(e);return};v:=strings.TrimSpace(a.Value);if a.Kind=="track"{v=moderationTrackValue(v)};if a.Kind=="user"{v=strings.TrimPrefix(v,"@")};removed,err=addModerationLocked(ModerationRule{ID:randomID(),Kind:a.Kind,Value:v,Aliases:[]string{v},Reason:strings.TrimSpace(a.Reason),Created:now,Expires:expires})
  case "banTrack","banUser":removed,err=moderationQueueBanLocked(a.ID,a.Action,strings.TrimSpace(a.Reason),a.Minutes)
+ case "banCurrent":removed,err=moderationCurrentBanLocked(a.ID,strings.TrimSpace(a.Reason),a.Minutes)
  case "edit":s:=migrateModeration(extraSettings(cfg.Extras));found:=false;for i:=range s.Bans{if s.Bans[i].ID!=a.ID{continue};found=true;rule:=s.Bans[i];rule.Reason=strings.TrimSpace(a.Reason);if !a.KeepExpiry{rule.Expires,err=moderationExpiry(a.Minutes,now)};if err==nil{err=validateModerationRule(rule)};if err==nil{s.Bans[i]=rule;moderationAudit(&s,"Блокировка изменена",rule);removed,err=commitModerationLocked(s,&rule)};break};if !found{err=errors.New("Блокировка не найдена")}
  case "remove":if len(a.IDs)==0{fail(errors.New("Выберите блокировки"));return};ids:=map[string]bool{};for _,id:=range a.IDs{ids[id]=true};s:=migrateModeration(extraSettings(cfg.Extras));kept:=make([]ModerationRule,0,len(s.Bans));for _,rule:=range s.Bans{if !ids[rule.ID]{kept=append(kept,rule)}else{moderationAudit(&s,"Блокировка снята",rule)}};s.Bans=kept;_,err=commitModerationLocked(s,nil)
  default:err=errors.New("Неизвестная команда")}
@@ -90,4 +93,12 @@ func rejectModeratedPlaybackLocked(o Order,t Track)error{
  queue=kept;playback=PlayerSession{};track=Track{};mediaStatus="Трек заблокирован · переход к следующему"
  if e:=saveChecked();e!=nil{queue,orderLog,playback,track,mediaStatus=oldQueue,oldLog,oldPlayback,oldTrack,oldStatus;return e}
  markModeratedLocked(oldPlayback);spectrum=nil;return nil
+}
+
+func moderationCurrentBanLocked(id,reason string,minutes int)(int,error){
+ if id==""||id!=playback.ID||playback.Track.Title==""{return 0,errors.New("Активный трек уже изменился")}
+ if !playback.Wave{return moderationQueueBanLocked(id,"banTrack",reason,minutes)}
+ now:=time.Now();expires,e:=moderationExpiry(minutes,now);if e!=nil{return 0,e}
+ t:=playback.Track;key:=resolvedTrackKey(t,"");if key==""{key=strings.TrimSpace(t.Title)};if key==""{return 0,errors.New("Нет идентификатора трека")}
+ return addModerationLocked(ModerationRule{ID:randomID(),Kind:"track",Value:key,Aliases:[]string{key},Display:orderDisplay(t.Artist,t.Title),Cover:t.CoverURL,Reason:reason,Created:now,Expires:expires})
 }

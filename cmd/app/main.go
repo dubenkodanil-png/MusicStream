@@ -321,6 +321,7 @@ func state(w http.ResponseWriter, r *http.Request) {
 	mu.Lock()
 	defer mu.Unlock()
 	c := cfg
+ if c.Extras!=nil{extras:=*c.Extras;extras.Bans=nil;extras.ModerationAudit=nil;c.Extras=&extras}
  c.InterfaceMode=interfaceMode(c.InterfaceMode)
 	v := overlaySettingsLocked()
 	c.Overlay = &v
