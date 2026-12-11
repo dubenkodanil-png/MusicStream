@@ -23,7 +23,7 @@ import (
 	"time"
 )
 
-var version = "3.2.0"
+var version = "3.2.1"
 var embeddedTwitchClientID string
 
 const repo = "https://api.github.com/repos/dubenkodanil-png/YandexMusicStream/releases/latest"
@@ -91,6 +91,7 @@ type Track struct {
 	Position, Duration           int
 }
 type Order struct {
+ RewardCost int `json:",omitempty"`
  RewardID, BroadcasterID string `json:",omitempty"`
  ResolvedKey string `json:",omitempty"`
 	ID, Query, User, Status string
@@ -236,6 +237,8 @@ func main() {
 	mux.HandleFunc("/api/player", guard(playerHandler))
  mux.HandleFunc("/api/library",guard(libraryHandler))
  mux.HandleFunc("/api/extras",guard(extrasHandler))
+ mux.HandleFunc("/api/moderation",guard(moderationHandler))
+ go moderationMetadataLoop()
  mux.HandleFunc("/api/order-log",guard(orderLogHandler))
  mux.HandleFunc("/api/stream-widgets",streamWidgetsData)
  mux.HandleFunc("/stream-widget",streamWidgetPage)

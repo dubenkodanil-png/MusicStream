@@ -16,6 +16,7 @@ import (
 type OrderLogEntry struct {
  ID,OrderID,User,Query,Reason,Event string
  Display string `json:",omitempty"`
+ RewardCost int `json:",omitempty"`
  RewardID,BroadcasterID string
  Refund,RefundError string
  Attempts int
@@ -29,7 +30,7 @@ const refundFailed="Возврат не выполнен"
 const refundNone="Не требуется"
 func viewerOrder(o Order)bool{return o.User!=""&&o.User!="Стример"&&!localOrder(o)}
 func logOrderLocked(o Order,event,reason string,refund bool){
- entry:=OrderLogEntry{ID:randomID(),OrderID:o.ID,User:o.User,Query:o.Query,Display:o.Display,Reason:reason,Event:event,RewardID:o.RewardID,BroadcasterID:o.BroadcasterID,Refund:refundNone,At:time.Now()}
+ entry:=OrderLogEntry{ID:randomID(),OrderID:o.ID,User:o.User,Query:o.Query,Display:o.Display,RewardCost:o.RewardCost,Reason:reason,Event:event,RewardID:o.RewardID,BroadcasterID:o.BroadcasterID,Refund:refundNone,At:time.Now()}
  if refund&&viewerOrder(o){
   entry.Refund=refundPending
   // Legacy orders lack these identifiers. Resolve against the selected reward

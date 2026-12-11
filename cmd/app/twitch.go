@@ -270,7 +270,7 @@ func eventSocket(ctx context.Context, gen int, c Config, uid, login string, set 
 					ID     string `json:"id"`
 					Input  string `json:"user_input"`
 					User   string `json:"user_name"`
-					Reward struct{ ID, Title string }
+					Reward struct{ ID, Title string; Cost int }
 				}
 			}
 		}
@@ -303,7 +303,7 @@ func eventSocket(ctx context.Context, gen int, c Config, uid, login string, set 
 			}
             mu.Lock()
             if gen==twitchGeneration && !seen[v.ID] {
-                o:=Order{ID:v.ID,Query:v.Input,User:v.User,RewardID:v.Reward.ID,BroadcasterID:uid}
+                o:=Order{ID:v.ID,Query:v.Input,User:v.User,RewardID:v.Reward.ID,BroadcasterID:uid,RewardCost:v.Reward.Cost}
                 if e:=addOrderLocked(o);e!=nil{
                     twitchStatus="Заказ не принят: "+e.Error()
                     logOrderLocked(o,"Не добавлен",e.Error(),true)

@@ -15,6 +15,7 @@ import (
 )
 
 type ExtraSettings struct {
+ Bans []ModerationRule `json:",omitempty"`
  BlockTracks,BlockArtists,BlockUsers string
  FadeSeconds int
  WidgetAccent string
@@ -36,9 +37,11 @@ func blockMatch(list,value string)bool{
  return false
 }
 func blockedOrder(s ExtraSettings,q,user string)bool{
+ s=effectiveModeration(s,time.Now())
  return (user!="Стример"&&blockMatch(s.BlockUsers,user))||blockMatch(s.BlockTracks,q)||blockedTrackKey(s.BlockTracks,orderTrackKey(q))
 }
 func blockedResolved(s ExtraSettings,t Track,q,user string)bool{
+ s=effectiveModeration(s,time.Now())
  if blockedOrder(s,q,user)||blockedTrackKey(s.BlockTracks,resolvedTrackKey(t,q))||blockMatch(s.BlockTracks,t.Title)||blockMatch(s.BlockTracks,t.Artist+" — "+t.Title)||blockMatch(s.BlockTracks,t.MusicID)||blockMatch(s.BlockArtists,t.Artist){return true}
  for _,a:=range strings.Split(t.Artist,","){if blockMatch(s.BlockArtists,a){return true}}
  return false
@@ -61,6 +64,7 @@ func blockedTrackKey(list,key string)bool{
  return false
 }
 func blockedQueued(s ExtraSettings,o Order)bool{
+ s=effectiveModeration(s,time.Now())
  return blockedOrder(s,o.Query,o.User)||blockedTrackKey(s.BlockTracks,o.ResolvedKey)||blockMatch(s.BlockTracks,o.Display)
 }
 func appendBanLine(list,value string,exact bool)string{
@@ -155,19 +159,15 @@ func extrasHandler(w http.ResponseWriter,r *http.Request){
  switch a.Action{
  case "settings","widgetSettings","blacklistSettings","fadeSettings":
   if a.Settings==nil{fail(errors.New("Нет настроек"));return};s:=*a.Settings;current:=extraSettings(cfg.Extras)
+  s.Bans=current.Bans
   if a.Action=="widgetSettings"{s.BlockTracks,s.BlockArtists,s.BlockUsers=current.BlockTracks,current.BlockArtists,current.BlockUsers;s.FadeSeconds=current.FadeSeconds}
   if a.Action=="fadeSettings"{current.FadeSeconds=s.FadeSeconds;s=current}
   if a.Action=="blacklistSettings"{current.BlockTracks,current.BlockArtists,current.BlockUsers=s.BlockTracks,s.BlockArtists,s.BlockUsers;s=current}
   if e:=validateExtras(s);e!=nil{fail(e);return};old:=cfg.Extras;cfg.Extras=&s;if e:=saveChecked();e!=nil{cfg.Extras=old;fail(e);return}
  case "banTrack","banUser":
-  oldSettings,oldQueue:=cfg.Extras,queue
-  s,kept,added,err:=banFromQueue(extraSettings(cfg.Extras),queue,a.ID,a.Action,playback.ID,playback.Track);if err!=nil{fail(err);return}
-  oldLog:=orderLog
-  cfg.Extras=&s;queue=kept
-  reason:="Трек заблокирован";if a.Action=="banUser"{reason="Пользователь заблокирован"}
-  logRemovedLocked(oldQueue,kept,reason)
-  if err=saveChecked();err!=nil{cfg.Extras=oldSettings;queue=oldQueue;orderLog=oldLog;fail(err);return}
-  reply(w,map[string]any{"ok":true,"removed":len(oldQueue)-len(kept),"added":added});return
+  removed,err:=moderationQueueBanLocked(a.ID,a.Action,"",0)
+  if err!=nil{fail(err);return}
+  reply(w,map[string]any{"ok":true,"removed":removed});return
  case "history":
   reply(w,map[string]any{"ok":true,"history":listeningHistory});return
  case "clearHistory":
