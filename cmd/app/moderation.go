@@ -1,5 +1,7 @@
 package main
 import("context";"crypto/sha256";"encoding/hex";"encoding/json";"errors";"net/http";"strings";"time")
+type ModerationEvent struct{Action,Kind,Name,Reason string;At time.Time}
+func moderationAudit(s *ExtraSettings,action string,r ModerationRule){s.ModerationAudit=append([]ModerationEvent{{Action:action,Kind:r.Kind,Name:moderationLabel(r),Reason:r.Reason,At:time.Now()}},s.ModerationAudit...);if len(s.ModerationAudit)>100{s.ModerationAudit=s.ModerationAudit[:100]}}
 type ModerationRule struct{ID,Kind,Value,Display,Reason,Cover string;Aliases []string;Created,Expires time.Time}
 func(r ModerationRule)active(now time.Time)bool{return r.Expires.IsZero()||now.Before(r.Expires)}
 func moderationRules(s ExtraSettings)[]ModerationRule{
@@ -10,7 +12,7 @@ func moderationRules(s ExtraSettings)[]ModerationRule{
 func migrateModeration(s ExtraSettings)ExtraSettings{s.Bans=moderationRules(s);s.BlockTracks,s.BlockArtists,s.BlockUsers="","","";return s}
 func effectiveModeration(s ExtraSettings,now time.Time)ExtraSettings{for _,r:=range s.Bans{if !r.active(now){continue};values:=r.Aliases;if len(values)==0{values=[]string{r.Value}};for _,v:=range values{switch r.Kind{case "track":s.BlockTracks+="\n"+v;case "artist":s.BlockArtists+="\n"+v;case "user":s.BlockUsers+="\n"+v}}};s.Bans=nil;return s}
 func moderationTrackValue(s string)string{if k:=orderTrackKey(s);k!=""{return k};return strings.TrimSpace(s)}
-func moderationLabel(r ModerationRule)string{if r.Kind!="track"{return r.Value};if validOrderLabel(r.Display){return r.Display};if libraryID(r.Value)||strings.HasPrefix(r.Value,"youtube-id:")||strings.HasPrefix(r.Value,"yandex-track:")||orderTrackKey(r.Value)!=""{return "Название уточняется…"};return readableOrderLabel("",r.Value)}
+func moderationLabel(r ModerationRule)string{if r.Kind!="track"{return r.Value};if validOrderLabel(r.Display)&&!libraryID(r.Display){return r.Display};if libraryID(r.Value)||strings.HasPrefix(r.Value,"youtube-id:")||strings.HasPrefix(r.Value,"yandex-track:")||orderTrackKey(r.Value)!=""{return "Название уточняется…"};return readableOrderLabel("",r.Value)}
 func moderationMatchRule(r ModerationRule,o Order,now time.Time)bool{
  if !r.active(now){return false};s:=effectiveModeration(ExtraSettings{Bans:[]ModerationRule{r}},now)
  if blockedQueued(s,o){return true};if validOrderLabel(o.Display){if i:=strings.Index(o.Display," - ");i>0{artist,title:=o.Display[:i],o.Display[i+3:];if r.Kind=="artist"{if blockMatch(s.BlockArtists,artist){return true};for _,a:=range strings.Split(artist,","){if blockMatch(s.BlockArtists,a){return true}}};if r.Kind=="track"{return blockMatch(s.BlockTracks,title)||blockMatch(s.BlockTracks,artist+" — "+title)}}};return false
@@ -26,7 +28,7 @@ func commitModerationLocked(s ExtraSettings,rule *ModerationRule)(int,error){
 func addModerationLocked(rule ModerationRule)(int,error){
  if e:=validateModerationRule(rule);e!=nil{return 0,e};s:=migrateModeration(extraSettings(cfg.Extras))
  for _,r:=range s.Bans{if r.Kind==rule.Kind&&r.active(time.Now()){for _,v:=range r.Aliases{if sameModerationValue(r.Kind,v,rule.Value){return 0,errors.New("Такая блокировка уже существует. Измените её в списке.")}}}}
- if len(s.Bans)>=10000{return 0,errors.New("Достигнут лимит записей; удалите истёкшие блокировки")};s.Bans=append([]ModerationRule{rule},s.Bans...);return commitModerationLocked(s,&rule)
+ if len(s.Bans)>=10000{return 0,errors.New("Достигнут лимит записей; удалите истёкшие блокировки")};s.Bans=append([]ModerationRule{rule},s.Bans...);moderationAudit(&s,"Блокировка добавлена",rule);return commitModerationLocked(s,&rule)
 }
 func moderationQueueBanLocked(id,kind,reason string,minutes int)(int,error){
  now:=time.Now();expires,e:=moderationExpiry(minutes,now);if e!=nil{return 0,e};var selected Order;for _,o:=range queue{if o.ID==id{selected=o;break}};if selected.ID==""{return 0,errors.New("Заказ уже отсутствует в очереди")}
@@ -41,7 +43,8 @@ func moderationDataLocked(now time.Time)map[string]any{
  for _,o:=range queue{if validOrderLabel(o.Display){names[o.Query]=o.Display;if o.ResolvedKey!=""{names[o.ResolvedKey]=o.Display}}};for _,h:=range listeningHistory{if validOrderLabel(h.Track.Title){names[h.Query]=orderDisplay(h.Track.Artist,h.Track.Title);if k:=resolvedTrackKey(h.Track,h.Query);k!=""{names[k]=orderDisplay(h.Track.Artist,h.Track.Title)}}};for _,x:=range orderLog{if validOrderLabel(x.Display){names[x.Query]=x.Display;if k:=orderTrackKey(x.Query);k!=""{names[k]=x.Display}}}
  for i:=range rules{r:=&rules[i];if r.active(now){stats.Active++;if !r.Expires.IsZero(){stats.Temporary++}};if r.Kind=="track"&&!validOrderLabel(r.Display){for _,v:=range r.Aliases{if n:=names[v];validOrderLabel(n){r.Display=n;break}}};r.Display=moderationLabel(*r)}
  events:=[]OrderLogEntry{};seenOrders:=map[string]bool{};for _,x:=range orderLog{if !moderationLog(x){continue};if len(events)<100{events=append(events,x)};if seenOrders[x.OrderID]&&x.OrderID!=""{continue};seenOrders[x.OrderID]=true;stats.Rejected++;switch x.Refund{case refundDone:stats.Refunded++;if x.RewardCost>0{stats.Points+=int64(x.RewardCost)}else{stats.UnknownCost++};case refundPending:stats.Pending++;case refundFailed:stats.Failed++}}
- return map[string]any{"ok":true,"rules":rules,"stats":stats,"events":events,"now":now}
+ userRejected:=map[string]int{};unique:=map[string]bool{};for _,x:=range orderLog{if !moderationLog(x)||x.User==""||x.User=="Стример"||unique[x.OrderID]{continue};unique[x.OrderID]=true;userRejected[normalized(strings.TrimPrefix(strings.TrimSpace(x.User),"@"))]++};counts:=map[string]int{};for _,r:=range rules{if r.Kind=="user"{counts[r.ID]=userRejected[normalized(strings.TrimPrefix(strings.TrimSpace(r.Value),"@"))]}}
+ return map[string]any{"ok":true,"rules":rules,"stats":stats,"events":events,"audit":extraSettings(cfg.Extras).ModerationAudit,"userRejected":counts,"now":now}
 }
 func moderationHandler(w http.ResponseWriter,r *http.Request){
  if r.Method!="POST"{http.Error(w,"POST required",405);return};var a struct{Action,ID,Kind,Value,Reason string;IDs []string;Minutes int;KeepExpiry bool}
@@ -49,8 +52,8 @@ func moderationHandler(w http.ResponseWriter,r *http.Request){
  switch a.Action{case "list":
  case "add":expires,e:=moderationExpiry(a.Minutes,now);if e!=nil{fail(e);return};v:=strings.TrimSpace(a.Value);if a.Kind=="track"{v=moderationTrackValue(v)};if a.Kind=="user"{v=strings.TrimPrefix(v,"@")};removed,err=addModerationLocked(ModerationRule{ID:randomID(),Kind:a.Kind,Value:v,Aliases:[]string{v},Reason:strings.TrimSpace(a.Reason),Created:now,Expires:expires})
  case "banTrack","banUser":removed,err=moderationQueueBanLocked(a.ID,a.Action,strings.TrimSpace(a.Reason),a.Minutes)
- case "edit":s:=migrateModeration(extraSettings(cfg.Extras));found:=false;for i:=range s.Bans{if s.Bans[i].ID!=a.ID{continue};found=true;rule:=s.Bans[i];rule.Reason=strings.TrimSpace(a.Reason);if !a.KeepExpiry{rule.Expires,err=moderationExpiry(a.Minutes,now)};if err==nil{err=validateModerationRule(rule)};if err==nil{s.Bans[i]=rule;removed,err=commitModerationLocked(s,&rule)};break};if !found{err=errors.New("Блокировка не найдена")}
- case "remove":if len(a.IDs)==0{fail(errors.New("Выберите блокировки"));return};ids:=map[string]bool{};for _,id:=range a.IDs{ids[id]=true};s:=migrateModeration(extraSettings(cfg.Extras));kept:=make([]ModerationRule,0,len(s.Bans));for _,rule:=range s.Bans{if !ids[rule.ID]{kept=append(kept,rule)}};s.Bans=kept;_,err=commitModerationLocked(s,nil)
+ case "edit":s:=migrateModeration(extraSettings(cfg.Extras));found:=false;for i:=range s.Bans{if s.Bans[i].ID!=a.ID{continue};found=true;rule:=s.Bans[i];rule.Reason=strings.TrimSpace(a.Reason);if !a.KeepExpiry{rule.Expires,err=moderationExpiry(a.Minutes,now)};if err==nil{err=validateModerationRule(rule)};if err==nil{s.Bans[i]=rule;moderationAudit(&s,"Блокировка изменена",rule);removed,err=commitModerationLocked(s,&rule)};break};if !found{err=errors.New("Блокировка не найдена")}
+ case "remove":if len(a.IDs)==0{fail(errors.New("Выберите блокировки"));return};ids:=map[string]bool{};for _,id:=range a.IDs{ids[id]=true};s:=migrateModeration(extraSettings(cfg.Extras));kept:=make([]ModerationRule,0,len(s.Bans));for _,rule:=range s.Bans{if !ids[rule.ID]{kept=append(kept,rule)}else{moderationAudit(&s,"Блокировка снята",rule)}};s.Bans=kept;_,err=commitModerationLocked(s,nil)
  default:err=errors.New("Неизвестная команда")}
  if err!=nil{fail(err);return};d:=moderationDataLocked(now);d["removed"]=removed;reply(w,d)
 }

@@ -16,6 +16,7 @@ import (
 
 type ExtraSettings struct {
  Bans []ModerationRule `json:",omitempty"`
+ ModerationAudit []ModerationEvent `json:",omitempty"`
  BlockTracks,BlockArtists,BlockUsers string
  FadeSeconds int
  WidgetAccent string
@@ -159,7 +160,7 @@ func extrasHandler(w http.ResponseWriter,r *http.Request){
  switch a.Action{
  case "settings","widgetSettings","blacklistSettings","fadeSettings":
   if a.Settings==nil{fail(errors.New("Нет настроек"));return};s:=*a.Settings;current:=extraSettings(cfg.Extras)
-  s.Bans=current.Bans
+  s.Bans=current.Bans;s.ModerationAudit=current.ModerationAudit
   if a.Action=="widgetSettings"{s.BlockTracks,s.BlockArtists,s.BlockUsers=current.BlockTracks,current.BlockArtists,current.BlockUsers;s.FadeSeconds=current.FadeSeconds}
   if a.Action=="fadeSettings"{current.FadeSeconds=s.FadeSeconds;s=current}
   if a.Action=="blacklistSettings"{current.BlockTracks,current.BlockArtists,current.BlockUsers=s.BlockTracks,s.BlockArtists,s.BlockUsers;s=current}
