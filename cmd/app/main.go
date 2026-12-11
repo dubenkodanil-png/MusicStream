@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -23,7 +24,7 @@ import (
 	"time"
 )
 
-var version = "3.2.2"
+var version = "3.2.3"
 var embeddedTwitchClientID string
 
 const repo = "https://api.github.com/repos/dubenkodanil-png/YandexMusicStream/releases/latest"
@@ -283,7 +284,11 @@ func main() {
 	}()
 	go queueMetadataLoop()
 	go startTray()
-	go func() { time.Sleep(350 * time.Millisecond); openBrowser("http://127.0.0.1:" + port + "/") }()
+	go func() {
+        time.Sleep(350 * time.Millisecond)
+        openBrowser("http://127.0.0.1:" + port + "/")
+        if showAfterUpdate(os.Args){restorePanelAfterUpdate()}
+    }()
 	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Host != "127.0.0.1:"+port {
 			http.Error(w, "Forbidden", 403)
@@ -641,6 +646,7 @@ func resolveQuery(q string) (string, string, error) {
 	}
 	return "", "", fmt.Errorf("Трек не найден")
 }
+func showAfterUpdate(args []string)bool{for i,arg:=range args{if i>0&&arg=="--show-after-update"{return true}};return false}
 func openBrowser(u string) {
 	if runtime.GOOS == "windows" {
 		for _, root := range []string{os.Getenv("ProgramFiles(x86)"), os.Getenv("ProgramFiles")} {
@@ -653,12 +659,13 @@ func openBrowser(u string) {
 						args = append(args, fmt.Sprintf("--window-size=%d,%d", size.Width, size.Height))
 					}
 				}
-				if hiddenCmd(p, args...).Start() == nil {
+				// Edge is the visible application window, not a background helper.
+                if exec.Command(p, args...).Start() == nil {
 					return
 				}
 			}
 		}
-		_ = hiddenCmd("rundll32.exe", "url.dll,FileProtocolHandler", u).Start()
+		_ = exec.Command("rundll32.exe", "url.dll,FileProtocolHandler", u).Start()
 	}
 }
 func httpJSON(ctx context.Context, method, u string, body io.Reader, headers map[string]string, out any) error {

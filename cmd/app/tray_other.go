@@ -11,3 +11,5 @@ func hidePanelInTray() error {
 	return fmt.Errorf("Системный трей доступен только на Windows")
 }
 func closeTrayPanel() {}
+
+func restorePanelAfterUpdate() {}

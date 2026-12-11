@@ -20,7 +20,7 @@ var payload []byte
 
 //go:embed app.ico
 var icon []byte
-var version = "3.2.2"
+var version = "3.2.3"
 var user32 = syscall.NewLazyDLL("user32.dll").NewProc("MessageBoxW")
 
 func msg(text string, flags uintptr) uintptr {
@@ -38,10 +38,8 @@ func run(name string, args ...string) error {
 	}
 	return nil
 }
-func launch(p string) error {
-	c := exec.Command(p)
-	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-	return c.Start()
+func launch(p string,args ...string) error {
+    return exec.Command(p,args...).Start()
 }
 func main() {
 	logf, logPath, closeLog := setupLogger(os.Getenv("LOCALAPPDATA"))
@@ -113,7 +111,8 @@ func install(logf func(string,...any)) error {
 		optionalSetup(logf,"Реестр: "+k,func()error{return run("reg.exe","add",key,"/v",k,"/t","REG_SZ","/d",v,"/f")})
 	}
 	logf("Запуск MusicStream.exe")
-	if e=launch(app);e!=nil{return fmt.Errorf("Запуск MusicStream: %w",e)}
+	args:=[]string{};if update{args=append(args,"--show-after-update")}
+ if e=launch(app,args...);e!=nil{return fmt.Errorf("Запуск MusicStream: %w",e)}
 	// Retire legacy files only after successful process creation. Preserve all profiles.
 	if e=os.Remove(filepath.Join(legacyDir,"YandexMusicStream.exe"));e==nil||os.IsNotExist(e){
 		_ = run("reg.exe","delete",`HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\YandexMusicStream`,"/f")

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 	"syscall"
 	"unsafe"
 )
@@ -141,6 +142,19 @@ func showPanel() {
 		return
 	}
 	go openBrowser("http://127.0.0.1:" + port + "/")
+}
+// Restore once after the new Edge window appears; subsequent manual
+// minimization remains respected.
+func restorePanelAfterUpdate(){
+ for i:=0;i<60;i++{
+  time.Sleep(200*time.Millisecond)
+  if h:=panelWindow();h!=0{
+   iconic,_,_:=u32.NewProc("IsIconic").Call(h)
+   if iconic!=0{showWindowAsync.Call(h,9)}else{showWindowAsync.Call(h,5)}
+   foregroundWindow.Call(h)
+   return
+  }
+ }
 }
 func trayMenu(h uintptr) {
 	m, _, _ := u32.NewProc("CreatePopupMenu").Call()
