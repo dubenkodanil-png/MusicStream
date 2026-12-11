@@ -172,6 +172,7 @@ func playerHandler(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		defer mu.Unlock()
 		if playback.ID != o.ID || playback.Owner != a.Owner {
+            if moderatedPlayer.ID==o.ID&&moderatedPlayer.Owner==a.Owner{ok(map[string]any{"empty":true,"moderated":true});return}
 			fail("Сессия плеера завершена")
 			return
 		}
@@ -181,7 +182,7 @@ func playerHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
         if blockedResolved(extraSettings(cfg.Extras),t,o.Query,o.User) {
-            resetPlayerLocked("Ошибка: трек в чёрном списке",false);fail(errBlockedOrder.Error());return
+            if err:=rejectModeratedPlaybackLocked(o,t);err!=nil{resetPlayerLocked(statusWaiting,false);fail(err.Error());return};ok(map[string]any{"empty":true,"moderated":true});return
         }
 		// The synthetic wave order has no query or user. Manual streamer orders are not Twitch requests.
 		if o.Query != "" && o.User != "Стример" {
@@ -209,6 +210,7 @@ func playerHandler(w http.ResponseWriter, r *http.Request) {
 	case "event":
 		defer mu.Unlock()
 		if playback.ID == "" || playback.ID != a.ID || playback.Owner != a.Owner {
+            if a.ID!=""&&moderatedPlayer.ID==a.ID&&moderatedPlayer.Owner==a.Owner{ok(map[string]any{"stale":true,"moderated":true});return}
 			if a.Event=="progress" {ok(map[string]any{"stale":true});return}
 			fail("Сессия плеера больше не активна")
 			return

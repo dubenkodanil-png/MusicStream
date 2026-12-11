@@ -23,7 +23,7 @@ import (
 	"time"
 )
 
-var version = "3.2.1"
+var version = "3.2.2"
 var embeddedTwitchClientID string
 
 const repo = "https://api.github.com/repos/dubenkodanil-png/YandexMusicStream/releases/latest"
@@ -334,7 +334,7 @@ func state(w http.ResponseWriter, r *http.Request) {
 		cancelYandexLocked()
 		yandexAuthStatus = "Сеанс входа истёк. Начните заново."
 	}
-	reply(w, map[string]any{"musicAuthorized": cfg.YandexToken != "", "historyLast":historyLastLocked(), "orderLog":orderLog, "libraryAccount":yandexAuthGeneration, "yandexAuthStatus": yandexAuthStatus, "yandexAuthCode": yandexAuthCode, "yandexAuthLink": yandexAuthLink, "yandexLogin": cfg.YandexLogin, "playerID": playback.ID, "obsReady":obsReadyLocked(time.Now()), "obsPlayback":playback.OBSClient!="", "manualUpdateAllowed":manualUpdateAllowedLocked(), "playerWave": playback.Wave, "twitchConfigured": cfg.ClientID != "", "config": c, "queue": queue, "track": track, "mediaStatus": mediaStatus, "twitchStatus": twitchStatus, "updateStatus": updateStatus, "version": version, "available": release.Tag, "updating": updating, "startupCheckPending": startupCheckPending, "trayAvailable": trayAvailable(), "connected": twitchUID != "", "twitchLogin": twitchLogin})
+	reply(w, map[string]any{"musicAuthorized": cfg.YandexToken != "", "historyLast":historyLastLocked(), "orderLog":orderLog, "libraryAccount":yandexAuthGeneration, "yandexAuthStatus": yandexAuthStatus, "yandexAuthCode": yandexAuthCode, "yandexAuthLink": yandexAuthLink, "yandexLogin": cfg.YandexLogin, "playerID": playback.ID, "moderatedID":moderatedPlayer.ID, "obsReady":obsReadyLocked(time.Now()), "obsPlayback":playback.OBSClient!="", "manualUpdateAllowed":manualUpdateAllowedLocked(), "playerWave": playback.Wave, "twitchConfigured": cfg.ClientID != "", "config": c, "queue": queue, "track": track, "mediaStatus": mediaStatus, "twitchStatus": twitchStatus, "updateStatus": updateStatus, "version": version, "available": release.Tag, "updating": updating, "startupCheckPending": startupCheckPending, "trayAvailable": trayAvailable(), "connected": twitchUID != "", "twitchLogin": twitchLogin})
 }
 func addLocked(id,q,u string)error{return addOrderLocked(Order{ID:id,Query:q,User:u})}
 func addOrderLocked(o Order) error {

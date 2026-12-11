@@ -117,6 +117,9 @@ func enrichOneOrder(retry map[string]time.Time, now time.Time) {
             for j:=range orderLog{if orderLog[j].Query==selected.Query&&!validOrderLabel(orderLog[j].Display){orderLog[j].Display=display}}
 			queue[i].Display = display
             queue[i].ResolvedKey=resolvedTrackKey(t,selected.Query)
+            if queue[i].ID!=playback.ID&&queue[i].Status!=statusPlaying&&queue[i].Status!=statusResolving&&queue[i].Status!=statusSending&&blockedResolved(extraSettings(cfg.Extras),t,queue[i].Query,queue[i].User){
+                old,oldLog:=queue,orderLog;v:=queue[i];kept:=append([]Order{},queue[:i]...);kept=append(kept,queue[i+1:]...);queue=kept;logOrderLocked(v,"Отклонён","Трек в чёрном списке",true);if err:=saveChecked();err!=nil{queue,orderLog=old,oldLog;queue[i].Display="";delete(retry,selected.ID)};return
+            }
             for j:=range orderAlerts{if orderAlerts[j].ID==selected.ID{orderAlerts[j].Title=t.Title;orderAlerts[j].Artist=t.Artist;orderAlerts[j].Cover=t.CoverURL;break}}
 			save()
 			break

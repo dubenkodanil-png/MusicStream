@@ -74,8 +74,8 @@ func libraryQueueNamedLocked(ids []string,front bool,names map[string]string)(in
  room:=cfg.MaxQueue-countLocalOrders(queue);if room<=0{return 0,errors.New("Очередь заполнена")}
  if len(ids)>room{ids=ids[:room]}
  add:=[]Order{}
- for _,id:=range ids{if !libraryID(id){return 0,errors.New("Неверный ID трека")};add=append(add,Order{ID:"local-"+randomID(),Query:"yandex-track:"+id,ResolvedKey:"yandex-track:"+id,Display:names[id],User:"Стример",Status:statusWaiting,Created:time.Now()})}
- if len(add)==0{return 0,errors.New("Нет треков")}
+ for _,id:=range ids{if !libraryID(id){return 0,errors.New("Неверный ID трека")};o:=Order{ID:"local-"+randomID(),Query:"yandex-track:"+id,ResolvedKey:"yandex-track:"+id,Display:names[id],User:"Стример",Status:statusWaiting,Created:time.Now()};if blockedQueued(extraSettings(cfg.Extras),o){continue};add=append(add,o)}
+ if len(add)==0{return 0,errors.New("Нет доступных треков: проверьте чёрный список")}
  old:=queue
  if front{queue=append(add,queue...)}else{queue=append(append([]Order(nil),queue...),add...)}
  if e:=saveChecked();e!=nil{queue=old;return 0,e};return len(add),nil
