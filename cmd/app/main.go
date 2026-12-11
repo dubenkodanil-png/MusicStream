@@ -23,7 +23,7 @@ import (
 	"time"
 )
 
-var version = "3.1.11"
+var version = "3.2.0"
 var embeddedTwitchClientID string
 
 const repo = "https://api.github.com/repos/dubenkodanil-png/YandexMusicStream/releases/latest"
@@ -65,6 +65,7 @@ var lastCheck time.Time
 var port = "17843"
 
 type Config struct {
+ InterfaceMode string `json:",omitempty"`
  Extras *ExtraSettings `json:",omitempty"`
  OrderSources *OrderSourceSettings `json:",omitempty"`
  SourceAutoPause string `json:",omitempty"`
@@ -163,6 +164,7 @@ func load() {
 			}
 		}
 	}
+	cfg.InterfaceMode=interfaceMode(cfg.InterfaceMode)
 	applyEmbeddedTwitchLocked()
 	for i := range queue {
 		if queue[i].Status == statusPlaying || queue[i].Status == statusResolving {
@@ -316,6 +318,7 @@ func state(w http.ResponseWriter, r *http.Request) {
 	mu.Lock()
 	defer mu.Unlock()
 	c := cfg
+ c.InterfaceMode=interfaceMode(c.InterfaceMode)
 	v := overlaySettingsLocked()
 	c.Overlay = &v
 	ystyle:=youtubeWidgetLocked();c.YouTubeWidget=&ystyle
@@ -356,7 +359,7 @@ func action(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var a struct {
-		Action, ID, Query string
+		Action, ID, Query, InterfaceMode string
 		Config            Config
 		Overlay           *OverlaySettings
 		YouTubeWidget *YouTubeWidgetSettings
@@ -372,8 +375,15 @@ func action(w http.ResponseWriter, r *http.Request) {
 	defer mu.Unlock()
 	var e error
 	switch a.Action {
+	case "updatePreferences":
+        oldCheck,oldInstall:=cfg.AutoCheck,cfg.AutoInstall
+        cfg.AutoCheck,cfg.AutoInstall=a.Config.AutoCheck,a.Config.AutoInstall
+        if e=saveChecked();e!=nil{cfg.AutoCheck,cfg.AutoInstall=oldCheck,oldInstall}else if cfg.AutoCheck&&!oldCheck{go checkUpdate()}
+	case "interfaceMode":
+        e=saveInterfaceModeLocked(a.InterfaceMode)
 	case "save":
 		c := a.Config
+        c.InterfaceMode=cfg.InterfaceMode
 		c.Overlay, c.Accent, c.HidePaused = cfg.Overlay, cfg.Accent, cfg.HidePaused
 		c.YouTubeWidget=cfg.YouTubeWidget
  c.OrderSources,c.SourceAutoPause=cfg.OrderSources,cfg.SourceAutoPause

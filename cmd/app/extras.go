@@ -153,9 +153,10 @@ func extrasHandler(w http.ResponseWriter,r *http.Request){
  fail:=func(e error){reply(w,map[string]any{"ok":false,"error":e.Error()})}
  mu.Lock();defer mu.Unlock()
  switch a.Action{
- case "settings","widgetSettings","blacklistSettings":
+ case "settings","widgetSettings","blacklistSettings","fadeSettings":
   if a.Settings==nil{fail(errors.New("Нет настроек"));return};s:=*a.Settings;current:=extraSettings(cfg.Extras)
-  if a.Action=="widgetSettings"{s.BlockTracks,s.BlockArtists,s.BlockUsers=current.BlockTracks,current.BlockArtists,current.BlockUsers}
+  if a.Action=="widgetSettings"{s.BlockTracks,s.BlockArtists,s.BlockUsers=current.BlockTracks,current.BlockArtists,current.BlockUsers;s.FadeSeconds=current.FadeSeconds}
+  if a.Action=="fadeSettings"{current.FadeSeconds=s.FadeSeconds;s=current}
   if a.Action=="blacklistSettings"{current.BlockTracks,current.BlockArtists,current.BlockUsers=s.BlockTracks,s.BlockArtists,s.BlockUsers;s=current}
   if e:=validateExtras(s);e!=nil{fail(e);return};old:=cfg.Extras;cfg.Extras=&s;if e:=saveChecked();e!=nil{cfg.Extras=old;fail(e);return}
  case "banTrack","banUser":
